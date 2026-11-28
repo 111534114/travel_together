@@ -4,6 +4,7 @@ import line_messaging  # 匯入 LINE 官方帳號共用工具
 import line_commands
 import line_votes  # 匯入 LINE 投票（投票卡片按鈕的 postback 處理）
 import line_places  # 匯入傳位置找附近景點
+import line_travel_assistant  # 匯入站內餐廳查詢與旅遊問答
 
 line_webhook_bp = Blueprint("line_webhook", __name__)  # 建立 LINE 官方帳號 webhook 藍圖
 
@@ -54,8 +55,11 @@ def handle_event(event):
         message = event.get("message", {})
         if message.get("type") == "text":
             reply = line_commands.reply_for(line_sub, message.get("text"))
-        elif message.get("type") == "location":  # 傳送位置資訊：找附近景點
-            reply = line_places.nearby_reply(line_sub, message.get("latitude"), message.get("longitude"))
+        elif message.get("type") == "location":  # 傳送位置資訊：同時找附近餐廳與景點
+            latitude, longitude = message.get("latitude"), message.get("longitude")
+            food = line_travel_assistant.nearby_restaurants_reply(latitude, longitude)
+            attractions = line_places.nearby_reply(line_sub, latitude, longitude)
+            reply = [food] + (attractions if isinstance(attractions, list) else [attractions])
         else:
             reply = line_commands.unknown_text()
         line_messaging.reply_message(event["replyToken"], reply, quick_replies=line_commands.QUICK_REPLIES)

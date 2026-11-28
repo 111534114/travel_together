@@ -10,6 +10,7 @@ from utils import format_hm
 import line_announcements
 import line_flex as flex
 import line_votes
+import line_travel_assistant
 import weather
 
 
@@ -20,7 +21,7 @@ HELP = "使用說明"
 NEWS = "最新消息"
 COMMANDS = (NEWS, NEXT_TRIP, TODO, MY_TRIPS, HELP)  # 也是快速回覆按鈕的順序，最新消息放第一個
 # 聊天室下方的快速回覆按鈕：關鍵字 + 傳送位置（找附近景點，只有手機版 LINE 支援）
-QUICK_REPLIES = COMMANDS + ({"type": "location", "label": "找附近景點"},)
+QUICK_REPLIES = COMMANDS + ("明天要帶什麼", "附近吃什麼", {"type": "location", "label": "傳位置找附近"})
 ALIASES = {"說明": HELP, "help": HELP, "選單": HELP, "行程": MY_TRIPS, "待辦": TODO, "投票": TODO, "下一趟": NEXT_TRIP, "公告": NEWS, "消息": NEWS, "最新": NEWS}
 LIST_LIMIT = 5
 TYPHOON_NOTICE_DAYS = 3  # 出發日（或旅程中的今天）在幾天內，才在行程卡片上提醒目前的颱風警報
@@ -55,7 +56,9 @@ def help_text():
         f"・{TODO}：還沒投的票、還沒付的分帳",
         f"・{MY_TRIPS}：所有即將出發的行程",
         f"・{NEWS}：網站最新公告",
-        "・傳送「位置資訊」：找附近的景點，還能直接加入行程",
+        "・明天要帶什麼：依明天行程與天氣提醒準備物品",
+        "・附近吃什麼：查站內餐廳",
+        "・傳送「位置資訊」：找附近餐廳與景點，景點還能加入行程",
         "", "行程出發前一天，也會自動傳 LINE 提醒你。",
     ], "打開網站", "/member/")
 
@@ -272,7 +275,7 @@ def unknown_text():  # 看不懂的訊息（或貼圖、圖片）給的提示，
         "抱歉，我還看不懂這則訊息 🙇\n"
         "可以點下方按鈕，或輸入：\n"
         f"・{NEXT_TRIP}\n・{TODO}\n・{MY_TRIPS}\n"
-        "也可以傳送「位置資訊」找附近景點"
+        "也可以問「明天要帶什麼」「附近吃什麼」，或傳送位置資訊找餐廳與景點"
     )
 
 
@@ -282,6 +285,9 @@ _KEYWORDS = sorted([(word, word) for word in COMMANDS] + list(ALIASES.items()), 
 
 def normalize(text):
     text = (text or "").strip()
+    travel_intent = line_travel_assistant.intent_for(text)
+    if travel_intent:
+        return travel_intent
     if text in COMMANDS:
         return text
     if text.lower() in ALIASES:
@@ -297,6 +303,8 @@ def reply_for(line_sub, text):  # 回傳文字（str）或卡片訊息（dict）
     command = normalize(text)
     if command is None:
         return unknown_text()
+    if command == "nearby_food":
+        return "請傳送 LINE 位置資訊，我會查你附近 5 公里內網站收錄的餐廳。"
     if command == HELP:
         return help_text()
     if command == NEWS:  # 公告是公開資訊，不需要綁定帳號
@@ -306,9 +314,15 @@ def reply_for(line_sub, text):  # 回傳文字（str）或卡片訊息（dict）
         return "系統暫時無法查詢，請稍後再試。"
     cursor = connection.cursor(dictionary=True)
     try:
+        if command == "place_food":
+            return line_travel_assistant.place_food_reply(cursor, text)
         user = _find_user(cursor, line_sub)
         if user is None:
             return unlinked_text()
+        if command == "tomorrow_packing":
+            return line_travel_assistant.tomorrow_packing_reply(cursor, user["user_id"])
+        if command == "next_stop_food":
+            return line_travel_assistant.next_stop_food_reply(cursor, user["user_id"])
         if command == NEXT_TRIP:
             return next_trip_card(cursor, user["user_id"])
         if command == TODO:

@@ -120,7 +120,7 @@ class AiPlanAfterLoginTests(unittest.TestCase):
 
     def test_empty_request_is_not_remembered(self):
         response = self.client.post("/visitor/ai-plan", data={"q": "  "})
-        self.assertIn("/visitor", response.headers["Location"])
+        self.assertIn("/login", response.headers["Location"])
         with self.client.session_transaction() as session:
             self.assertNotIn("pending_ai_query", session)
 

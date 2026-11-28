@@ -67,7 +67,9 @@ _ENDPOINT_ACTIONS = {
         "create_country": "create", "create_city": "create",
         "import_world_countries": "create",
         "import_preset_cities": "create", "edit_country": "edit",
-        "edit_city": "edit", "delete_country": "delete", "delete_city": "delete",
+        "edit_city": "edit", "restore_country": "edit", "restore_city": "edit",
+        "delete_country": "delete", "delete_city": "delete",
+        "permanently_delete_country": "delete", "permanently_delete_city": "delete",
     },
     "categories": {
         "create_category": "create", "edit_category": "edit", "delete_category": "delete",
@@ -79,7 +81,7 @@ _ENDPOINT_ACTIONS = {
     },
     "attraction_posts_admin": {"approve_post": "edit", "reject_post": "edit"},
     "friend_groups_admin": {
-        "approve_application": "edit", "reject_application": "edit", "toggle_setting": "edit", "save_chat_terms": "edit",
+        "approve_application": "edit", "reject_application": "edit", "toggle_setting": "edit",
         "set_international_host": "edit",
         "remove_group_chat_message": "edit",
         "new_event": "edit", "edit_event": "edit", "cancel_event": "edit", "check_in_participant": "edit",

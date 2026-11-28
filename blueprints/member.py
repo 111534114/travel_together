@@ -152,7 +152,8 @@ def _load_votes(cursor, trip_id, user_id):
         SELECT v.*, u.full_name AS creator_name, u.nickname AS creator_nickname,
                (SELECT COUNT(*) FROM vote_records vr WHERE vr.vote_id=v.vote_id) AS total_votes
         FROM votes v JOIN users u ON u.user_id=v.created_by
-        WHERE v.trip_id=%s ORDER BY v.created_at DESC
+        WHERE v.trip_id=%s
+        ORDER BY (v.status != 'open' OR v.deadline_at < NOW()) ASC, v.created_at DESC
     """, (trip_id,))
     votes = cursor.fetchall()
 
@@ -473,7 +474,7 @@ def _parse_trip(form):
         "people_count": form.get("people_count", "1").strip(),
         "total_budget": form.get("total_budget", "0").strip(),
         "currency": form.get("currency", "TWD").strip().upper(),
-        "introduction": form.get("introduction", "").strip(),
+        "introduction": "" if form.get("introduction", "").strip() == "None" else form.get("introduction", "").strip(),  # 舊版表單會把空的介紹送成「None」
         "visibility": form.get("visibility", "private").strip(),
         "allow_copy": 1 if form.get("allow_copy") == "on" else 0,
     }
@@ -644,6 +645,36 @@ def _fetch_featured_public_trips(cursor, user_id, limit=6):
         return [], {}
 
 
+def _trip_unread_counts(cursor, user_id, trip_ids):
+    """我的旅程每張卡片用：每趟旅程的未讀通知數、聊天室未讀訊息數。查詢失敗就當 0，不影響我的旅程頁。"""
+    unread, chat_unread = {}, {}
+    if not trip_ids:
+        return unread, chat_unread
+    marks = ",".join(["%s"] * len(trip_ids))
+    try:
+        cursor.execute(f"""
+            SELECT trip_id, COUNT(*) AS n FROM notifications
+            WHERE user_id=%s AND is_read=FALSE AND trip_id IN ({marks}) GROUP BY trip_id
+        """, (user_id, *trip_ids))
+        unread = {row["trip_id"]: int(row["n"]) for row in cursor.fetchall()}
+    except Exception as error:
+        print("讀取旅程未讀通知失敗：", error)
+    try:
+        # 聊天室未讀：別人傳的、比我「讀到的最後一則」還新的訊息(被團長移除的不算)
+        cursor.execute(f"""
+            SELECT m.trip_id, COUNT(*) AS n
+            FROM trip_chat_messages m
+            LEFT JOIN trip_chat_reads r ON r.trip_id = m.trip_id AND r.user_id = %s
+            WHERE m.trip_id IN ({marks}) AND m.user_id <> %s
+              AND m.message_id > COALESCE(r.last_read_message_id, 0) AND m.content <> %s
+            GROUP BY m.trip_id
+        """, (user_id, *trip_ids, user_id, REMOVED_CHAT_CONTENT))
+        chat_unread = {row["trip_id"]: int(row["n"]) for row in cursor.fetchall()}
+    except Exception as error:
+        print("讀取聊天室未讀數失敗：", error)
+    return unread, chat_unread
+
+
 @member_bp.route("/trips")
 @login_required("member")
 def my_trips():
@@ -681,8 +712,11 @@ def my_trips():
             ORDER BY t.start_date ASC, t.created_at DESC
         """, (user_id,))
         trips = cursor.fetchall()
+        notice_unread, chat_unread = _trip_unread_counts(cursor, user_id, [t["trip_id"] for t in trips])
         today = date.today()
         for t in trips:
+            t["notice_unread"] = notice_unread.get(t["trip_id"], 0)
+            t["chat_unread"] = chat_unread.get(t["trip_id"], 0)
             if t["end_date"] < today:
                 t["phase"] = "completed"
             elif t["start_date"] <= today <= t["end_date"]:
@@ -993,6 +1027,34 @@ def toggle_trip_favorite(trip_id):
     return redirect(next_url)
 
 
+def _my_trips_unread(cursor, user_id):
+    """左邊選單「我的旅程」旁邊的數字：所有(還在、已加入的)旅程的未讀通知＋聊天室未讀訊息。
+    算法跟我的旅程頁每張卡片一樣，加起來會對得上。查詢失敗就當 0，不影響鈴鐺。"""
+    notices = chat = 0
+    try:
+        cursor.execute("""
+            SELECT COUNT(*) AS n FROM notifications n
+            JOIN trip_members tm ON tm.trip_id = n.trip_id AND tm.user_id = n.user_id AND tm.join_status = 'accepted'
+            JOIN trips t ON t.trip_id = n.trip_id AND t.deleted_at IS NULL
+            WHERE n.user_id=%s AND n.is_read=FALSE
+        """, (user_id,))
+        notices = int(cursor.fetchone()["n"])
+    except Exception as error:
+        print("計算旅程未讀通知失敗：", error)
+    try:
+        cursor.execute("""
+            SELECT COUNT(*) AS n FROM trip_chat_messages m
+            JOIN trip_members tm ON tm.trip_id = m.trip_id AND tm.user_id = %s AND tm.join_status = 'accepted'
+            JOIN trips t ON t.trip_id = m.trip_id AND t.deleted_at IS NULL
+            LEFT JOIN trip_chat_reads r ON r.trip_id = m.trip_id AND r.user_id = %s
+            WHERE m.user_id <> %s AND m.message_id > COALESCE(r.last_read_message_id, 0) AND m.content <> %s
+        """, (user_id, user_id, user_id, REMOVED_CHAT_CONTENT))
+        chat = int(cursor.fetchone()["n"])
+    except Exception as error:
+        print("計算聊天室未讀失敗：", error)
+    return notices, chat
+
+
 @member_bp.route("/notifications/unread")
 @login_required("member")
 def unread_notifications():
@@ -1010,16 +1072,20 @@ def unread_notifications():
         total = cursor.fetchone()["total"]
         # 已讀的通知也一起回傳，標為已讀後仍留在清單裡，只是改成已讀樣式
         cursor.execute("""
-            SELECT notification_id, title, message, target_url, created_at, is_read
-            FROM notifications WHERE user_id=%s
-            ORDER BY created_at DESC, notification_id DESC LIMIT 30
+            SELECT n.notification_id, n.title, n.message, n.target_url, n.created_at, n.is_read,
+                   CASE WHEN t.deleted_at IS NULL THEN t.trip_name END AS trip_name
+            FROM notifications n LEFT JOIN trips t ON t.trip_id = n.trip_id
+            WHERE n.user_id=%s
+            ORDER BY n.created_at DESC, n.notification_id DESC LIMIT 30
         """, (session["user_id"],))
         notifications = cursor.fetchall()
         for notification in notifications:
             notification["created_at"] = notification["created_at"].strftime("%Y/%m/%d %H:%M")
             notification["is_read"] = bool(notification["is_read"])
+        trip_notices, trip_chat = _my_trips_unread(cursor, session["user_id"])
         return jsonify({"total": total, "notifications": notifications,
-                        "login_id": session["notification_login_id"]})
+                        "login_id": session["notification_login_id"],
+                        "my_trips": {"notices": trip_notices, "chat": trip_chat, "total": trip_notices + trip_chat}})
     finally:
         cursor.close()
         connection.close()
@@ -1548,6 +1614,26 @@ def _parse_iso_date(value):
         return date.fromisoformat(str(value or "").strip())
     except ValueError:
         return None
+
+
+@member_bp.route("/api/match-destination")
+@login_required("member")
+def api_match_destination():
+    """建立/編輯行程表單用：行程名稱打的字裡面有地名的話，拿去跟「讓AI排行程」同一套地名比對邏輯配對，
+    前端收到 country_id/city_id 就直接幫使用者把目的地下拉選單選好，不用自己重打一次口語地名轉換規則。"""
+    text = request.args.get("text", "").strip()[:200]
+    if not text:
+        return jsonify(country_id=None, city_id=None)
+    connection = get_db_connection()
+    if connection is None:
+        return jsonify(country_id=None, city_id=None)
+    cursor = connection.cursor(dictionary=True)
+    try:
+        countries, cities = get_countries(cursor), get_cities(cursor)
+        country_id, city_id = trip_request.match_destination(text, countries, cities)
+    finally:
+        cursor.close(); connection.close()
+    return jsonify(country_id=country_id, city_id=city_id)
 
 
 @member_bp.route("/api/flight-trips")
@@ -2531,8 +2617,18 @@ def _parse_flight_title(title):
 
 
 def _load_handbook_data(cursor, trip_id):
-    """旅遊手冊共用的資料整理：查出每日行程(依日期分組)、航班卡片跟同行旅伴，登入版跟公開分享版都靠這個組出一樣的內容。"""
-    cursor.execute("SELECT * FROM itineraries WHERE trip_id=%s ORDER BY itinerary_date, sort_order", (trip_id,))
+    """旅遊手冊共用的資料整理：查出每日行程(依日期分組)、航班卡片、住宿摘要跟同行旅伴，登入版跟公開分享版都靠這個組出一樣的內容。"""
+    cursor.execute("""
+        SELECT i.*,
+               COALESCE(a.image_path, r.image_path, ac.image_path) AS place_image,
+               COALESCE(a.description, r.description, ac.description) AS place_description,
+               COALESCE(a.opening_hours, r.opening_hours) AS place_hours
+        FROM itineraries i
+        LEFT JOIN attractions a ON a.attraction_id = i.attraction_id AND a.deleted_at IS NULL
+        LEFT JOIN restaurants r ON r.restaurant_id = i.restaurant_id AND r.deleted_at IS NULL
+        LEFT JOIN accommodations ac ON ac.accommodation_id = i.accommodation_id AND ac.deleted_at IS NULL
+        WHERE i.trip_id=%s ORDER BY i.itinerary_date, i.sort_order
+    """, (trip_id,))
     items = cursor.fetchall()
     cursor.execute("""SELECT tm.member_role, u.full_name, u.nickname, u.avatar_path FROM trip_members tm JOIN users u ON u.user_id=tm.user_id
                       WHERE tm.trip_id=%s AND tm.join_status='accepted'
@@ -2542,6 +2638,8 @@ def _load_handbook_data(cursor, trip_id):
     days = []  # 把行程項目依日期分組，模板直接逐天印出來
     days_by_date = {}
     flights = []  # 用「加入航班」功能存進來的交通項目（transport_method='飛機'），整理成航班卡片用
+    stays = []  # 這趟旅程住過的每一間住宿摘要（同一間住宿橫跨多天只出現一次，日期範圍自動合併）
+    stays_by_key = {}
     for item in items:
         day_key = item["itinerary_date"]
         if day_key not in days_by_date:
@@ -2551,7 +2649,18 @@ def _load_handbook_data(cursor, trip_id):
         if item["item_type"] == "transport" and item.get("transport_method") == "飛機":
             item["flight_info"] = _parse_flight_title(item["title"])
             flights.append(item)
-    return days, members, flights
+        if item["item_type"] == "accommodation":
+            key = item["accommodation_id"] or item["title"]
+            stay = stays_by_key.get(key)
+            if stay is None:
+                stay = {"title": item["title"], "address": item["address"], "image": item["place_image"],
+                        "description": item["place_description"], "start_date": day_key, "end_date": day_key}
+                stays_by_key[key] = stay
+                stays.append(stay)
+            else:
+                stay["start_date"] = min(stay["start_date"], day_key)
+                stay["end_date"] = max(stay["end_date"], day_key)
+    return days, members, flights, stays
 
 
 def _handbook_countdown_target(trip, flights):
@@ -2577,12 +2686,12 @@ def trip_handbook(trip_id):
         if not trip:
             flash("你沒有查看這個行程的權限。", "error")
             return redirect(url_for("member.dashboard"))
-        days, members, flights = _load_handbook_data(cursor, trip_id)
+        days, members, flights, stays = _load_handbook_data(cursor, trip_id)
     finally:
         cursor.close(); connection.close()
 
     return render_template(
-        "member/trip_handbook.html", trip=trip, days=days, members=members, flights=flights, is_public_view=False,
+        "member/trip_handbook.html", trip=trip, days=days, members=members, flights=flights, stays=stays, is_public_view=False,
         countdown_target=_handbook_countdown_target(trip, flights),
         item_type_labels=ITEM_TYPE_LABELS, role_labels={"owner": "建立者", "editor": "共同編輯者", "viewer": "查看者"},
     )
@@ -2606,12 +2715,12 @@ def shared_trip_handbook(token):
         if not trip:
             flash("找不到這個旅遊手冊，連結可能已經失效。", "error")
             return redirect(url_for("visitor"))
-        days, members, flights = _load_handbook_data(cursor, trip["trip_id"])
+        days, members, flights, stays = _load_handbook_data(cursor, trip["trip_id"])
     finally:
         cursor.close(); connection.close()
 
     return render_template(
-        "member/trip_handbook.html", trip=trip, days=days, members=members, flights=flights, is_public_view=True,
+        "member/trip_handbook.html", trip=trip, days=days, members=members, flights=flights, stays=stays, is_public_view=True,
         countdown_target=_handbook_countdown_target(trip, flights),
         item_type_labels=ITEM_TYPE_LABELS, role_labels={"owner": "建立者", "editor": "共同編輯者", "viewer": "查看者"},
     )
@@ -3965,6 +4074,47 @@ def report_comment(trip_id, comment_id):
 
 
 CHAT_MAX_LENGTH = 1000
+_chat_reply_ready = False
+_chat_reply_checked_at = 0.0
+
+
+def _chat_reply_available(cursor):
+    """聊天室「回覆」要用到 reply_to_message_id 欄位(database/migrate_1127_chat_reply.sql)。
+    還沒加欄位時聊天室照常用，只是不能回覆；每 60 秒最多重新檢查一次。"""
+    global _chat_reply_ready, _chat_reply_checked_at
+    import time as _time
+    if _chat_reply_ready: return True
+    if _time.time() - _chat_reply_checked_at < 60: return False
+    _chat_reply_checked_at = _time.time()
+    try:
+        cursor.execute("SELECT reply_to_message_id FROM trip_chat_messages LIMIT 0")
+        cursor.fetchall()
+        _chat_reply_ready = True
+    except Exception:
+        pass
+    return _chat_reply_ready
+
+
+def _chat_message_sql(with_reply):
+    """聊天訊息的 SELECT 欄位與 JOIN；有回覆欄位時順便帶出「被回覆的那則」的作者與內容。"""
+    columns = "m.message_id, m.user_id, m.content, m.created_at, u.full_name, u.nickname"
+    joins = "FROM trip_chat_messages m JOIN users u ON u.user_id = m.user_id"
+    if with_reply:
+        columns += (", m.reply_to_message_id, p.content AS reply_content, p.user_id AS reply_user_id,"
+                    " pu.full_name AS reply_full_name, pu.nickname AS reply_nickname")
+        joins += (" LEFT JOIN trip_chat_messages p ON p.message_id = m.reply_to_message_id AND p.trip_id = m.trip_id"
+                  " LEFT JOIN users pu ON pu.user_id = p.user_id")
+    return columns, joins
+
+
+def _chat_reply_payload(row):
+    if not row.get("reply_to_message_id"): return None
+    if row.get("reply_content") is None:
+        return {"id": row["reply_to_message_id"], "name": "", "content": "原訊息已不存在"}
+    content = "訊息已由團長移除" if row["reply_content"] == REMOVED_CHAT_CONTENT else row["reply_content"]
+    return {"id": row["reply_to_message_id"], "user_id": row["reply_user_id"],
+            "name": row["reply_nickname"] or row["reply_full_name"],
+            "content": content if len(content) <= 80 else content[:80] + "…"}
 
 
 def _display_name(row):
@@ -4006,8 +4156,12 @@ def _open_vote_progress(cursor, trip_id, members):
     return progress
 
 
-def _post_chat_message(cursor, trip_id, user_id, content):
-    cursor.execute("INSERT INTO trip_chat_messages (trip_id,user_id,content) VALUES (%s,%s,%s)", (trip_id, user_id, content))
+def _post_chat_message(cursor, trip_id, user_id, content, reply_to=None):
+    if reply_to:
+        cursor.execute("INSERT INTO trip_chat_messages (trip_id,user_id,content,reply_to_message_id) VALUES (%s,%s,%s,%s)",
+                       (trip_id, user_id, content, reply_to))
+    else:
+        cursor.execute("INSERT INTO trip_chat_messages (trip_id,user_id,content) VALUES (%s,%s,%s)", (trip_id, user_id, content))
     message_id = cursor.lastrowid
     # 自己送出的訊息當然算自己已讀
     cursor.execute("""INSERT INTO trip_chat_reads (trip_id,user_id,last_read_message_id) VALUES (%s,%s,%s)
@@ -4028,17 +4182,17 @@ def chat_feed(trip_id):
         if not trip:
             return jsonify(error="你沒有查看此行程的權限。"), 403
         after = request.args.get("after", 0, type=int)
+        can_reply = _chat_reply_available(cursor)
+        columns, joins = _chat_message_sql(can_reply)
         if after > 0:
-            cursor.execute("""SELECT m.message_id, m.user_id, m.content, m.created_at, u.full_name, u.nickname
-                              FROM trip_chat_messages m JOIN users u ON u.user_id = m.user_id
-                              WHERE m.trip_id=%s AND m.message_id > %s ORDER BY m.message_id""", (trip_id, after))
+            cursor.execute(f"""SELECT {columns} {joins}
+                               WHERE m.trip_id=%s AND m.message_id > %s ORDER BY m.message_id""", (trip_id, after))
             rows = cursor.fetchall()
         else:
-            cursor.execute("""SELECT * FROM (
-                                  SELECT m.message_id, m.user_id, m.content, m.created_at, u.full_name, u.nickname
-                                  FROM trip_chat_messages m JOIN users u ON u.user_id = m.user_id
-                                  WHERE m.trip_id=%s ORDER BY m.message_id DESC LIMIT 200
-                              ) recent ORDER BY message_id""", (trip_id,))
+            cursor.execute(f"""SELECT * FROM (
+                                   SELECT {columns} {joins}
+                                   WHERE m.trip_id=%s ORDER BY m.message_id DESC LIMIT 200
+                               ) recent ORDER BY message_id""", (trip_id,))
             rows = cursor.fetchall()
         members = _chat_members(cursor, trip_id)
         cursor.execute("SELECT COALESCE(MAX(message_id),0) AS latest FROM trip_chat_messages WHERE trip_id=%s", (trip_id,))
@@ -4052,8 +4206,10 @@ def chat_feed(trip_id):
                 "id": r["message_id"], "user_id": r["user_id"], "name": _display_name(r),
                 "content": "訊息已由團長移除" if r["content"] == REMOVED_CHAT_CONTENT else r["content"],
                 "removed": r["content"] == REMOVED_CHAT_CONTENT, "time": r["created_at"].strftime("%m/%d %H:%M"),
+                "reply": _chat_reply_payload(r),
             } for r in rows],
             "can_moderate": trip["member_role"] == "owner",
+            "can_reply": can_reply,
             "removed_ids": removed_ids,
             "members": [{
                 "user_id": m["user_id"], "name": _display_name(m), "role": m["member_role"],
@@ -4070,7 +4226,10 @@ def chat_feed(trip_id):
 @member_bp.route("/trips/<int:trip_id>/chat", methods=["POST"])
 @login_required("member")
 def chat_send(trip_id):
-    content = ((request.get_json(silent=True) or {}).get("content") or "").strip()
+    body = request.get_json(silent=True) or {}
+    content = (body.get("content") or "").strip()
+    reply_to = body.get("reply_to")
+    reply_to = reply_to if isinstance(reply_to, int) and not isinstance(reply_to, bool) and reply_to > 0 else None
     if not content or content == REMOVED_CHAT_CONTENT: return jsonify(error="訊息不能是空的或使用系統保留文字。"), 400
     if len(content) > CHAT_MAX_LENGTH: return jsonify(error=f"訊息最多 {CHAT_MAX_LENGTH} 字。"), 400
     connection = get_db_connection()
@@ -4082,8 +4241,27 @@ def chat_send(trip_id):
             return jsonify(error="你沒有這個行程的聊天權限。"), 403
         if blocked_term(cursor, content):
             return jsonify(error="訊息包含禁止內容，請修改後再送出。"), 400
-        message_id = _post_chat_message(cursor, trip_id, session["user_id"], content)
-        _notify_mentions(cursor, trip, _load_mention_members(cursor, trip_id), content, "#chat", session["user_id"], place="聊天室")
+        replied = None
+        if reply_to:
+            if not _chat_reply_available(cursor):
+                return jsonify(error="聊天室回覆功能還沒開通(資料庫還沒更新)，請先直接傳訊息。"), 400
+            cursor.execute("SELECT user_id, content FROM trip_chat_messages WHERE message_id=%s AND trip_id=%s", (reply_to, trip_id))
+            replied = cursor.fetchone()
+            if not replied or replied["content"] == REMOVED_CHAT_CONTENT:
+                return jsonify(error="要回覆的訊息不存在或已被移除。"), 400
+        message_id = _post_chat_message(cursor, trip_id, session["user_id"], content, reply_to=reply_to)
+        mention_members = _load_mention_members(cursor, trip_id)
+        notified = set()
+        if replied and replied["user_id"] != session["user_id"]:
+            # 被回覆的人一定會收到通知(就算沒有 @ 他)
+            author = next((m for m in mention_members if m["user_id"] == session["user_id"]), {})
+            author_name = author.get("nickname") or author.get("full_name") or "旅伴"
+            snippet = content if len(content) <= 60 else content[:60] + "…"
+            send_notification(cursor, replied["user_id"], "mention", "comment", "有人回覆了你的聊天訊息",
+                              f"{author_name} 在「{trip['trip_name']}」的聊天室回覆了你：{snippet}",
+                              url_for("member.trip_detail", trip_id=trip_id) + "#chat", trip_id=trip_id)
+            notified.add(replied["user_id"])
+        _notify_mentions(cursor, trip, mention_members, content, "#chat", session["user_id"], exclude_ids=notified, place="聊天室")
         connection.commit()
     except Exception:
         connection.rollback(); return jsonify(error="訊息送出失敗，請再試一次。"), 500

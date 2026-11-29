@@ -173,8 +173,11 @@ class TripPageTests(unittest.TestCase):
         self.assertNotIn('data-tab-target="discussion"', html)
         self.assertNotIn('id="discussion"', html)
         self.assertNotIn("member.report_comment", html)
-        self.assertIn('name="proposal_id" value="{{ p.proposal_id }}"', html)
-        self.assertIn('proposal_comments.get(p.proposal_id', html)
+        # 「提案投票」改成只留「投票」：提案清單、提出新提案、提出行程變更提案(連同提案底下的留言)都拿掉了
+        self.assertNotIn("member.add_proposal'", html)
+        self.assertNotIn('提出行程變更提案', html)
+        self.assertIn("member.add_vote", html)
+        self.assertIn('data-tab-target="proposals">投票</button>', html)
         self.assertIn('id="chatReplyBar"', html)
         self.assertIn('id="chatToast"', html)
         self.assertIn("if (initial === 'discussion') initial = 'chat'", html)

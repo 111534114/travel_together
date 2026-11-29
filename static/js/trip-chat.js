@@ -332,7 +332,9 @@
                 renderReadStatus();
                 renderVotes(data.votes);
                 updateUnreadBadge();
-                if (stick) listEl.scrollTop = listEl.scrollHeight;
+                if (startReadAt === null) startReadAt = myLastRead;  // 進來時讀到哪一則(之後才會被標成已讀)
+                if (needFirstScroll) firstScroll();
+                else if (stick) listEl.scrollTop = listEl.scrollHeight;
                 markRead();
                 if (chatOnScreen()) hideToast();
             })
@@ -363,9 +365,26 @@
         }
     });
 
+    // 第一次真的看到聊天室時決定要捲到哪：有未讀就停在第一則未讀(上面加一條「以下是未讀訊息」)，
+    // 沒有未讀就直接到最新一則。聊天室一開始常是藏起來的分頁，藏著的時候捲動沒有用，所以要等看得到才做。
+    var startReadAt = null, needFirstScroll = true;
+    function firstScroll() {
+        if (!needFirstScroll || startReadAt === null || !listEl.clientHeight || panel.hidden) return;
+        needFirstScroll = false;
+        var firstUnread = [].filter.call(listEl.querySelectorAll('.chat-message:not(.mine)'), function (row) {
+            return Number(row.dataset.id) > startReadAt;
+        })[0];
+        if (!firstUnread) { listEl.scrollTop = listEl.scrollHeight; return; }
+        var divider = el('div', 'chat-unread-divider');
+        divider.appendChild(el('span', '', '以下是未讀訊息'));
+        listEl.insertBefore(divider, firstUnread);
+        listEl.scrollTop += divider.getBoundingClientRect().top - listEl.getBoundingClientRect().top - 8;
+    }
+
     if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (entries) {
             panelVisible = entries[0].isIntersecting;
+            if (panelVisible) firstScroll();  // 要在標成已讀之前，才知道哪些是剛剛沒讀的
             markRead();
             if (chatOnScreen()) hideToast();
         }, { threshold: 0.3 }).observe(listEl);

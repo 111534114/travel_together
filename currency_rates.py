@@ -43,3 +43,8 @@ def convert(amount, from_code, to_code="TWD"):
     if from_code not in table or to_code not in table or not table[from_code]:
         return None
     return float(amount) / table[from_code] * table[to_code]
+
+
+def cached_rates():
+    """目前手上的匯率(不會上網抓，給網頁上「約 NT$ 多少」的即時預估用；真的存檔時再用 convert 算)。"""
+    return dict(_cache["rates"])

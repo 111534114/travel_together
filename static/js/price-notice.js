@@ -20,6 +20,16 @@
         '請務必點進航空公司官網或訂票網站，確認最新價格與航班資訊後再付款。',
       ],
     },
+    train: {
+      title: '高鐵／火車票價僅供參考',
+      lead: '這裡的時刻與票價是從交通部 TDX 公開資料整理的參考資訊，不是最終的購票結果。',
+      points: [
+        '顯示的是標準全票價；早鳥、大學生、團體、敬老愛心等優惠票價與名額，請以高鐵／台鐵官網為準。',
+        '這裡查不到高鐵／台鐵的即時剩餘座位；顯示有車班不代表一定買得到票，連假或熱門時段常常很快售完。',
+        '班次可能因施工、天候或臨時加開、停駛而變動。',
+        '請務必到台灣高鐵或台鐵的官網、App 訂票，確認最新時刻、票價與座位後再付款。',
+      ],
+    },
   };
   const sessionKeyOf = (kind) => 'priceNoticeShown:' + kind, foreverKeyOf = (kind) => 'priceNoticeHidden:' + kind;
   const read = (storage, key) => { try { return storage.getItem(key); } catch (e) { return null; } };
@@ -56,14 +66,15 @@
     ok.focus();
   }
 
-  // 這個搜尋按鈕是機票還是住宿(火車票不用提醒)：首頁看目前選的分頁，結果頁看表單的種類
+  // 這個搜尋按鈕是機票、住宿還是高鐵／火車：首頁看目前選的分頁，結果頁看表單的種類
   function kindOf(button) {
     const form = button.closest('form');
     if (form && form.classList.contains('booking-search-form--hotel')) return 'hotel';
+    if (form && form.classList.contains('booking-search-form--train')) return 'train';
     if (form && (form.classList.contains('booking-search-form--flight') || form.classList.contains('booking-search-form--multicity'))) return 'flight';
     const tab = document.querySelector('.search-tab.active');
     const name = tab && tab.dataset.tab;
-    return name === 'hotel' || name === 'flight' ? name : null;
+    return name === 'hotel' || name === 'flight' || name === 'train' ? name : null;
   }
 
   let bypass = false;

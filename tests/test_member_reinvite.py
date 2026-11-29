@@ -85,6 +85,25 @@ class MemberReinviteTests(unittest.TestCase):
         )
         self.assertIn("ON DUPLICATE KEY UPDATE", membership_query)
         self.assertIn("join_status='accepted'", membership_query)
+        self.assertTrue(response.headers["Location"].endswith("/member/trips/8"))  # 接受後直接進到那趟行程
+
+    def test_rejecting_goes_back_to_my_trips(self):
+        self.login(4)
+        connection = FakeConnection([
+            {"invitation_id": 5, "trip_id": 8, "assigned_role": "editor", "expires_at": None},
+            {"deleted_at": None},
+        ])
+        with patch("blueprints.member.get_db_connection", return_value=connection):
+            response = self.client.post("/member/invitations/5/reject")
+        self.assertTrue(response.headers["Location"].endswith("/member/trips"))
+
+    def test_missing_invitation_goes_back_to_my_trips(self):
+        self.login(4)
+        connection = FakeConnection([None])
+        with patch("blueprints.member.get_db_connection", return_value=connection):
+            response = self.client.post("/member/invitations/5/accept")
+        self.assertTrue(response.headers["Location"].endswith("/member/trips"))
+        self.assertFalse(connection.committed)
 
 
 if __name__ == "__main__":

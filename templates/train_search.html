@@ -112,7 +112,7 @@
               <div class="train-path"><div class="line"></div><span>{{ (train.duration_minutes // 60) }} 小時 {{ (train.duration_minutes % 60) }} 分</span></div>
               <div class="train-time"><b>{{ train.arrival_time|hm }}</b><span>{{ train.destination_station }}</span></div>
             </div>
-            <div class="train-meta"><span>{% if train.seats_available is not none %}剩餘 {{ train.seats_available }} 席{% else %}座位以官方售票為準{% endif %}</span></div>
+            <div class="train-meta"><span>{# 網站資料庫裡的「剩餘座位」是自己存的假數字，TDX 也查不到即時座位，所以一律請使用者以官方售票為準 #}座位以官方售票為準</span></div>
             <div class="train-footer">
               <span class="price">{{ money(train.price * pax) }}<small>{% if train.fare_label %}{{ train.fare_label }}・{% endif %}{{ pax }} 人・{{ money(train.price) }} /人</small></span>
               {% if train.booking_url %}<a class="view-button" href="{{ train.booking_url }}" target="_blank" rel="noopener">前往官網訂票</a>{% else %}<button class="view-button" type="button" onclick="showToast('車票線上訂購功能開發中，敬請期待！')">選擇車次</button>{% endif %}
@@ -203,5 +203,7 @@
   {% if is_member %}{% include 'member/_notification_drawer.html' %}<script src="{{ url_for('static', filename='js/member_notifications.js') }}" defer></script>{% endif %}
   <script src="{{ url_for('static', filename='js/member-nav.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/booking-favorites.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/price-notice.css') }}">
+  <script src="{{ url_for('static', filename='js/price-notice.js') }}" defer></script>
 </body>
 </html>

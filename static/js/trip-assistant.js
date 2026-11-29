@@ -1,4 +1,4 @@
-// 行程頁右側：「🤖 行程助理／🗺️ 地圖」分頁，以及行程助理聊天框。
+// 行程頁右側：「🤖 行程助理／🗺️ 地圖／📍 熱門景點」分頁，以及行程助理聊天框。
 (function () {
     // ---------- 分頁 ----------
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-side-tab]'));
@@ -17,7 +17,8 @@
     if (tabs.length) {
         var saved = null;
         try { saved = localStorage.getItem(TAB_KEY); } catch (e) {}
-        showTab(saved === 'map' ? 'map' : 'assistant');
+        var names = tabs.map(function (tab) { return tab.dataset.sideTab; });
+        showTab(names.indexOf(saved) !== -1 ? saved : 'assistant');  // 上次看的是地圖或熱門景點就停在那裡
     }
 
     // ---------- 聊天框 ----------

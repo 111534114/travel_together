@@ -28,40 +28,60 @@
       chips.forEach(function (chip) { chip.classList.toggle('active', chip.dataset.cityId === String(cityId)); });
     }
     chips.forEach(function (chip) {
-      chip.addEventListener('click', function () { pick(chip.dataset.cityId, chip.dataset.country); });
+      chip.addEventListener('click', function () { pick(chip.dataset.cityId, chip.dataset.country); autoFilled = false; });
     });
+    // 用後端同一套地名比對(認得國家名、口語說法)：「日本」→日本／東京、「大阪三日遊」→日本／大阪市
+    function matchDestination(text, done) {
+      fetch("{{ url_for('member.api_match_destination') }}?text=" + encodeURIComponent(text))
+        .then(function (res) { return res.json(); })
+        .then(function (data) { if (data.country_id) done(data); })
+        .catch(function () {});
+    }
+    function applyMatch(data) {
+      if (data.city_id) pick(data.city_id, data.country_id);
+      else { countrySelect.value = data.country_id; countrySelect.dispatchEvent(new Event('change')); }
+    }
+
     var input = document.getElementById('cityQuickInput');
     input.addEventListener('change', function () {
       var name = input.value.trim();
+      if (!name) return;
       var match = Array.prototype.find.call(document.querySelectorAll('#cityQuickList option'), function (option) {
         return option.value === name;
       }) || Array.prototype.find.call(document.querySelectorAll('#cityQuickList option'), function (option) {
-        return name && (option.value.indexOf(name) === 0 || name.indexOf(option.value) === 0);
+        return option.value.indexOf(name) === 0 || name.indexOf(option.value) === 0;
       });
-      if (match) pick(match.dataset.cityId, match.dataset.country);
+      if (match) { pick(match.dataset.cityId, match.dataset.country); autoFilled = false; return; }
+      // 清單裡沒有這個城市名(例如打的是國家「日本」)：交給後端比對
+      matchDestination(name, function (data) { applyMatch(data); autoFilled = false; });
+    });
+
+    // 目的地是不是「行程名稱自動帶出來的」：是的話，改行程名稱時可以跟著換；使用者自己選過就不再覆蓋
+    var autoFilled = false;
+    [countrySelect, citySelect].forEach(function (select) {
+      select.addEventListener('change', function (e) { if (e.isTrusted) autoFilled = false; });
     });
 
     // 行程名稱打的字裡面如果有地名（例如「台北三日遊」「大阪自由行」這種口語說法，不一定會打完整的
     // 「台北市」「大阪市」），送去後端用「讓AI排行程」同一套地名比對規則（含口語別名、去掉市/縣/都等後綴）
-    // 配對，配到就自動幫忙選好目的地；只有國家還沒選過才會自動帶，已經選過/自己改過就不覆蓋。
+    // 配對，配到就自動幫忙選好目的地。國家還沒選、或目前的目的地也是自動帶出來的，都會跟著換；
+    // 使用者自己選過下拉選單、或用「或直接輸入城市」指定過，就不覆蓋。
     var tripNameInput = document.querySelector('input[name="trip_name"]');
     if (tripNameInput) {
       var matchTimer = null;
+      var canAutoFill = function () { return !countrySelect.value || autoFilled; };
       tripNameInput.addEventListener('input', function () {
-        if (countrySelect.value) return;
+        if (!canAutoFill()) return;
         var text = tripNameInput.value.trim();
         if (!text) return;
         clearTimeout(matchTimer);
         matchTimer = setTimeout(function () {
-          if (countrySelect.value) return;  // 等待的這段時間裡使用者可能自己選好了，不要覆蓋
-          fetch("{{ url_for('member.api_match_destination') }}?text=" + encodeURIComponent(text))
-            .then(function (res) { return res.json(); })
-            .then(function (data) {
-              if (countrySelect.value || !data.country_id) return;
-              if (data.city_id) pick(data.city_id, data.country_id);
-              else { countrySelect.value = data.country_id; countrySelect.dispatchEvent(new Event('change')); }
-            })
-            .catch(function () {});
+          if (!canAutoFill()) return;  // 等待的這段時間裡使用者可能自己選好了，不要覆蓋
+          matchDestination(text, function (data) {
+            if (!canAutoFill()) return;
+            applyMatch(data);
+            autoFilled = true;
+          });
         }, 450);
       });
     }

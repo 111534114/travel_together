@@ -2780,7 +2780,7 @@ def edit_trip(trip_id):
                 for error in errors: flash(error, "error")
                 form["trip_id"] = trip_id; return render_template("member/trip_form.html", trip=form, mode="edit", countries=countries, cities=cities)
             cursor.execute("""UPDATE trips SET trip_name=%s,cover_image_path=%s,country_id=%s,city_id=%s,start_date=%s,end_date=%s,people_count=%s,total_budget=%s,currency=%s,introduction=%s,visibility=%s,allow_copy=%s WHERE trip_id=%s""", (form["trip_name"],cover_image_path,form["country_id"],form["city_id"],form["start_date"],form["end_date"],form["people_count"],form["total_budget"],form["currency"],form["introduction"] or None,form["visibility"],form["allow_copy"],trip_id))
-            connection.commit(); flash("行程資料已更新。", "success"); return redirect(url_for("member.trip_detail", trip_id=trip_id))
+            connection.commit(); flash("行程資料已更新。", "success"); return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")  # 改完資料回來看行程，不要被帶去填偏好
         return render_template("member/trip_form.html", trip=trip, mode="edit", countries=countries, cities=cities)
     finally:
         cursor.close(); connection.close()
@@ -3075,12 +3075,20 @@ def delete_itinerary(trip_id, itinerary_id):
 @member_bp.route("/trips/<int:trip_id>/itinerary/reorder", methods=["POST"])
 @login_required("member")
 def reorder_itinerary(trip_id):
-    """拖曳排序：同一天的行程項目重新排列後，把新的順序存進 sort_order。"""
+    """拖曳排序：把某一天的行程項目重新排列後，把新的順序存進 sort_order。
+    有帶 moved_id 表示這個項目是從「別天」拖過來的：先把它的日期改成這一天，再一起排序。"""
     data = request.get_json(silent=True) or {}
     itinerary_date = data.get("itinerary_date")
     ordered_ids = data.get("ordered_ids")
+    moved_id = data.get("moved_id")
     if not itinerary_date or not isinstance(ordered_ids, list) or not ordered_ids:
         return jsonify(error="缺少必要參數。"), 400
+    try:
+        day_value = date.fromisoformat(str(itinerary_date))
+        ordered_ids = [int(x) for x in ordered_ids]
+        moved_id = int(moved_id) if moved_id not in (None, "") else None
+    except (TypeError, ValueError):
+        return jsonify(error="行程項目格式錯誤。"), 400
 
     connection = get_db_connection()
     if connection is None: return jsonify(error="目前無法連線資料庫。"), 503
@@ -3089,19 +3097,27 @@ def reorder_itinerary(trip_id):
         trip = _member_access(cursor, trip_id, session["user_id"])
         if not trip or not _can_edit(trip):
             return jsonify(error="你沒有編輯這個行程的權限。"), 403
+        if not trip["start_date"] <= day_value <= trip["end_date"]:
+            return jsonify(error=f"日期必須在行程期間內（{trip['start_date']} ～ {trip['end_date']}）。"), 400
 
         cursor.execute(
             "SELECT itinerary_id FROM itineraries WHERE trip_id=%s AND itinerary_date=%s",
-            (trip_id, itinerary_date)
+            (trip_id, day_value)
         )
         valid_ids = {row["itinerary_id"] for row in cursor.fetchall()}
-        try:
-            ordered_ids = [int(x) for x in ordered_ids]
-        except (TypeError, ValueError):
-            return jsonify(error="行程項目格式錯誤。"), 400
-        if set(ordered_ids) != valid_ids:
+        if moved_id is not None:
+            cursor.execute("SELECT itinerary_id, itinerary_date FROM itineraries WHERE itinerary_id=%s AND trip_id=%s",
+                           (moved_id, trip_id))
+            moved = cursor.fetchone()
+            if not moved:
+                return jsonify(error="找不到要移動的行程項目，請重新整理頁面再試一次。"), 409
+            valid_ids.add(moved_id)
+        if set(ordered_ids) != valid_ids or len(ordered_ids) != len(valid_ids):
             return jsonify(error="行程項目跟資料庫不一致，請重新整理頁面再試一次。"), 409
 
+        if moved_id is not None:
+            cursor.execute("UPDATE itineraries SET itinerary_date=%s WHERE itinerary_id=%s AND trip_id=%s",
+                           (day_value, moved_id, trip_id))
         for index, itinerary_id in enumerate(ordered_ids, start=1):
             cursor.execute(
                 "UPDATE itineraries SET sort_order=%s WHERE itinerary_id=%s AND trip_id=%s",
@@ -3113,6 +3129,56 @@ def reorder_itinerary(trip_id):
     finally:
         cursor.close(); connection.close()
     return jsonify(ok=True)
+
+
+@member_bp.route("/trips/<int:trip_id>/itinerary/drop-attraction", methods=["POST"])
+@login_required("member")
+def drop_attraction_to_itinerary(trip_id):
+    """把「熱門景點」卡片拖進某一天的某個位置：直接加進行程，先不設定時間(之後再按 ⋯ 補)。
+    position 是「放在這一天第幾個項目前面」(0 = 最前面；超過就放最後)。"""
+    data = request.get_json(silent=True) or {}
+    try:
+        attraction_id = int(data.get("attraction_id"))
+        day_value = date.fromisoformat(str(data.get("itinerary_date")))
+        position = max(0, int(data.get("position", 10 ** 6)))
+    except (TypeError, ValueError):
+        return jsonify(error="缺少必要參數。"), 400
+
+    connection = get_db_connection()
+    if connection is None: return jsonify(error="目前無法連線資料庫。"), 503
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip or not _can_edit(trip):
+            return jsonify(error="你沒有編輯這個行程的權限。"), 403
+        if not trip["start_date"] <= day_value <= trip["end_date"]:
+            return jsonify(error=f"日期必須在行程期間內（{trip['start_date']} ～ {trip['end_date']}）。"), 400
+        cursor.execute("""SELECT name, address, ticket_price FROM attractions
+                          WHERE attraction_id=%s AND status='active' AND deleted_at IS NULL""", (attraction_id,))
+        attraction = cursor.fetchone()
+        if not attraction:
+            return jsonify(error="找不到這個景點，或已被下架。"), 404
+
+        cursor.execute("""SELECT itinerary_id FROM itineraries WHERE trip_id=%s AND itinerary_date=%s
+                          ORDER BY sort_order, start_time, itinerary_id""", (trip_id, day_value))
+        day_ids = [row["itinerary_id"] for row in cursor.fetchall()]
+        cursor.execute("""INSERT INTO itineraries (trip_id,created_by,itinerary_date,item_type,title,start_time,end_time,is_all_day,address,transport_method,transport_minutes,estimated_cost,notes,attraction_id,sort_order)
+                          VALUES (%s,%s,%s,'attraction',%s,NULL,NULL,FALSE,%s,NULL,0,%s,NULL,%s,0)""",
+                       (trip_id, session["user_id"], day_value, attraction["name"][:150], attraction["address"],
+                        attraction["ticket_price"] or 0, attraction_id))
+        new_id = cursor.lastrowid
+        day_ids.insert(min(position, len(day_ids)), new_id)
+        for index, itinerary_id in enumerate(day_ids, start=1):
+            cursor.execute("UPDATE itineraries SET sort_order=%s WHERE itinerary_id=%s AND trip_id=%s",
+                           (index, itinerary_id, trip_id))
+        connection.commit()
+        flash(f"已把「{attraction['name']}」排進 {day_value.month}/{day_value.day}，時間之後可以按「⋯」補上。", "success")
+    except Exception:
+        current_app.logger.exception("拖曳加入景點失敗 trip_id=%s", trip_id)
+        connection.rollback(); return jsonify(error="加入行程失敗，請再試一次。"), 500
+    finally:
+        cursor.close(); connection.close()
+    return jsonify(ok=True, itinerary_id=new_id)
 
 def _time_value(value):
     """MySQL 的 TIME 欄位會讀成 timedelta，轉成 time 方便計算。"""
@@ -4751,6 +4817,8 @@ def respond_invitation(invitation_id, action):
     connection=_connection_or_home()
     if connection is None: return redirect(url_for("member.dashboard"))
     cursor=connection.cursor(dictionary=True)
+    # 接受成功就直接進到那趟行程；婉拒或失敗回到「我的旅程」(邀請就是在那裡看到的)
+    destination = url_for("member.my_trips")
     try:
         cursor.execute("SELECT * FROM trip_invitations WHERE invitation_id=%s AND invitee_id=%s AND status='pending'",(invitation_id,session["user_id"])); invite=cursor.fetchone()
         if invite:
@@ -4770,10 +4838,11 @@ def respond_invitation(invitation_id, action):
                 ON DUPLICATE KEY UPDATE member_role=VALUES(member_role), join_status='accepted', joined_at=NOW()""",
                 (invite["trip_id"],session["user_id"],invite["assigned_role"]))
             connection.commit(); flash("已加入旅程！", "success")
+            destination = url_for("member.trip_detail", trip_id=invite["trip_id"])
     except Exception:
         connection.rollback(); flash("處理邀請失敗。", "error")
     finally: cursor.close(); connection.close()
-    return redirect(url_for("member.dashboard"))
+    return redirect(destination)
 
 
 @member_bp.route("/profile", methods=["GET", "POST"])

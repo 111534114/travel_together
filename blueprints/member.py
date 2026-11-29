@@ -66,14 +66,6 @@ ISSUE_REASONS = (
     "其它",
 )
 ISSUE_PREFIX = "問題回報："
-COMMENT_REPORT_REASONS = (
-    "含有不當內容（辱罵、歧視、仇恨言論等）",
-    "騷擾或人身攻擊",
-    "廣告或垃圾訊息",
-    "含有個資或敏感資訊",
-    "其它",
-)
-COMMENT_REPORT_PREFIX = "留言檢舉："
 TRIP_TRASH_DAYS = 30  # 軟刪除的行程保留天數，過期後自動永久刪除
 MAX_POST_IMAGES = 6
 
@@ -195,42 +187,18 @@ def _load_votes(cursor, trip_id, user_id):
     return votes
 
 
-def _load_comments(cursor, trip_id):
+def _load_proposal_comments(cursor, trip_id):
+    """只讀取提案底下的留言。"""
     cursor.execute("""
         SELECT c.*, u.full_name, u.nickname
         FROM comments c JOIN users u ON u.user_id = c.user_id
-        WHERE c.trip_id=%s AND c.itinerary_id IS NULL AND c.proposal_id IS NULL AND c.status='visible'
+        WHERE c.trip_id=%s AND c.status='visible' AND c.proposal_id IS NOT NULL
         ORDER BY c.created_at ASC
     """, (trip_id,))
-    rows = cursor.fetchall()
-
-    replies_by_parent = {}
-    for r in rows:
-        if r["parent_comment_id"] is not None:
-            replies_by_parent.setdefault(r["parent_comment_id"], []).append(r)
-
-    top_level = [r for r in rows if r["parent_comment_id"] is None]
-    for c in top_level:
-        c["replies"] = replies_by_parent.get(c["comment_id"], [])
-
-    return top_level
-
-
-def _load_item_comments(cursor, trip_id):
-    """每日行程項目與提案底下的留言，不含整趟行程的討論（那些由 _load_comments 處理）。"""
-    cursor.execute("""
-        SELECT c.*, u.full_name, u.nickname
-        FROM comments c JOIN users u ON u.user_id = c.user_id
-        WHERE c.trip_id=%s AND c.status='visible' AND (c.itinerary_id IS NOT NULL OR c.proposal_id IS NOT NULL)
-        ORDER BY c.created_at ASC
-    """, (trip_id,))
-    itinerary_comments, proposal_comments = {}, {}
+    proposal_comments = {}
     for row in cursor.fetchall():
-        if row["itinerary_id"] is not None:
-            itinerary_comments.setdefault(row["itinerary_id"], []).append(row)
-        elif row["proposal_id"] is not None:
-            proposal_comments.setdefault(row["proposal_id"], []).append(row)
-    return itinerary_comments, proposal_comments
+        proposal_comments.setdefault(row["proposal_id"], []).append(row)
+    return proposal_comments
 
 
 # 留言 @提及：@暱稱（或本名）提及特定旅伴，@ALL／@所有人 通知全部旅伴
@@ -2464,10 +2432,7 @@ def trip_detail(trip_id):
             p["before"] = json.loads(p["before_data"]) if p["before_data"] else None
             p["after"] = json.loads(p["after_data"]) if p["after_data"] else None
         votes = _load_votes(cursor, trip_id, session["user_id"])
-        comments = _load_comments(cursor, trip_id)
-        itinerary_comments, proposal_comments = _load_item_comments(cursor, trip_id)
-        cursor.execute("SELECT target_id FROM reports WHERE reporter_id=%s AND target_type='comment' AND status IN ('pending','processing')", (session["user_id"],))
-        reported_comment_ids = {row["target_id"] for row in cursor.fetchall()}
+        proposal_comments = _load_proposal_comments(cursor, trip_id)
         expenses = _load_expenses(cursor, trip_id)
         balance_summary = _load_balance_summary(cursor, trip_id)
         attachments = _load_attachments(cursor, trip_id)
@@ -2495,7 +2460,7 @@ def trip_detail(trip_id):
         my_preference, my_preference_source = trip_preferences.my_form_values(cursor, preference_rows, session["user_id"])
     finally:
         cursor.close(); connection.close()
-    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, comments=comments, itinerary_comments=itinerary_comments, proposal_comments=proposal_comments, reported_comment_ids=reported_comment_ids, comment_report_reasons=COMMENT_REPORT_REASONS, expenses=expenses, balance_summary=balance_summary, attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
+    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
 
 
 @member_bp.route("/trips/<int:trip_id>/export/excel")
@@ -3929,9 +3894,8 @@ def close_vote(trip_id, vote_id):
 
 
 def _comment_anchor(comment):
-    if comment.get("itinerary_id"): return "#itinerary"
     if comment.get("proposal_id"): return "#proposals"
-    return "#discussion"
+    return "#chat"
 
 
 @member_bp.route("/trips/<int:trip_id>/comments", methods=["POST"])
@@ -3940,32 +3904,28 @@ def add_comment(trip_id):
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("member.dashboard"))
     cursor = connection.cursor(dictionary=True)
-    anchor = "#discussion"
+    anchor = "#chat"
     try:
         trip = _member_access(cursor, trip_id, session["user_id"])
         content = request.form.get("content", "").strip()
         parent_id = request.form.get("parent_comment_id", "").strip() or None
-        itinerary_id = request.form.get("itinerary_id", "").strip() or None
         proposal_id = request.form.get("proposal_id", "").strip() or None
 
-        if itinerary_id:
-            cursor.execute("SELECT itinerary_id FROM itineraries WHERE itinerary_id=%s AND trip_id=%s", (itinerary_id, trip_id))
-            if not cursor.fetchone(): itinerary_id = None
-            else: anchor = "#itinerary"
-        elif proposal_id:
+        if proposal_id:
             cursor.execute("SELECT proposal_id FROM proposals WHERE proposal_id=%s AND trip_id=%s", (proposal_id, trip_id))
             if not cursor.fetchone(): proposal_id = None
             else: anchor = "#proposals"
 
         if not trip: flash("你沒有留言的權限。", "error")
+        elif not proposal_id: flash("留言只保留在提案底下；行程討論請使用聊天室取代。", "error")
         elif not content: flash("留言內容不能是空的。", "error")
         else:
             if parent_id:
-                cursor.execute("SELECT comment_id FROM comments WHERE comment_id=%s AND trip_id=%s", (parent_id, trip_id))
+                cursor.execute("SELECT comment_id FROM comments WHERE comment_id=%s AND trip_id=%s AND proposal_id=%s AND status='visible'", (parent_id, trip_id, proposal_id))
                 if not cursor.fetchone():
                     parent_id = None
             cursor.execute("""INSERT INTO comments (trip_id,user_id,parent_comment_id,itinerary_id,proposal_id,content)
-                              VALUES (%s,%s,%s,%s,%s,%s)""", (trip_id, session["user_id"], parent_id, itinerary_id, proposal_id, content))
+                              VALUES (%s,%s,%s,%s,%s,%s)""", (trip_id, session["user_id"], parent_id, None, proposal_id, content))
             _notify_mentions(cursor, trip, _load_mention_members(cursor, trip_id), content, anchor, session["user_id"])
             connection.commit()
             flash("留言已送出。", "success")
@@ -3982,7 +3942,7 @@ def edit_comment(trip_id, comment_id):
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("member.dashboard"))
     cursor = connection.cursor(dictionary=True)
-    anchor = "#discussion"
+    anchor = "#chat"
     try:
         trip = _member_access(cursor, trip_id, session["user_id"])
         cursor.execute("SELECT * FROM comments WHERE comment_id=%s AND trip_id=%s", (comment_id, trip_id))
@@ -3990,7 +3950,7 @@ def edit_comment(trip_id, comment_id):
         content = request.form.get("content", "").strip()
         if comment: anchor = _comment_anchor(comment)
 
-        if not trip or not comment: flash("找不到這則留言。", "error")
+        if not trip or not comment or not comment.get("proposal_id"): flash("找不到這則提案留言。", "error")
         elif comment["user_id"] != session["user_id"]: flash("只有留言者本人可以修改留言。", "error")
         elif comment["status"] != "visible": flash("這則留言已被刪除，無法修改。", "error")
         elif not content: flash("留言內容不能是空的。", "error")
@@ -4015,15 +3975,15 @@ def delete_comment(trip_id, comment_id):
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("member.dashboard"))
     cursor = connection.cursor(dictionary=True)
-    anchor = "#discussion"
+    anchor = "#chat"
     try:
         trip = _member_access(cursor, trip_id, session["user_id"])
         cursor.execute("SELECT * FROM comments WHERE comment_id=%s AND trip_id=%s", (comment_id, trip_id))
         comment = cursor.fetchone()
         if comment: anchor = _comment_anchor(comment)
 
-        if not trip or not comment:
-            flash("找不到這則留言。", "error")
+        if not trip or not comment or not comment.get("proposal_id"):
+            flash("找不到這則提案留言。", "error")
         elif comment["user_id"] != session["user_id"] and trip["member_role"] != "owner":
             flash("只有留言者本人或行程建立者可以刪除留言。", "error")
         else:
@@ -4032,42 +3992,6 @@ def delete_comment(trip_id, comment_id):
             flash("留言已刪除。", "success")
     except Exception:
         connection.rollback(); flash("刪除失敗，請再試一次。", "error")
-    finally:
-        cursor.close(); connection.close()
-    return redirect(url_for("member.trip_detail", trip_id=trip_id) + anchor)
-
-
-@member_bp.route("/trips/<int:trip_id>/comments/<int:comment_id>/report", methods=["POST"])
-@login_required("member")
-def report_comment(trip_id, comment_id):
-    connection = _connection_or_home()
-    if connection is None: return redirect(url_for("member.dashboard"))
-    cursor = connection.cursor(dictionary=True)
-    anchor = "#discussion"
-    try:
-        trip = _member_access(cursor, trip_id, session["user_id"])
-        cursor.execute("SELECT * FROM comments WHERE comment_id=%s AND trip_id=%s", (comment_id, trip_id))
-        comment = cursor.fetchone()
-        reason = request.form.get("reason", "").strip()
-        description = request.form.get("description", "").strip()
-        if comment: anchor = _comment_anchor(comment)
-
-        if not trip or not comment: flash("找不到這則留言。", "error")
-        elif comment["user_id"] == session["user_id"]: flash("不能檢舉自己的留言。", "error")
-        elif reason not in COMMENT_REPORT_REASONS: flash("請選擇檢舉原因。", "error")
-        elif len(description) > 500: flash("說明請勿超過 500 字。", "error")
-        else:
-            cursor.execute("""SELECT report_id FROM reports WHERE reporter_id=%s AND target_type='comment' AND target_id=%s
-                              AND status IN ('pending','processing') LIMIT 1""", (session["user_id"], comment_id))
-            if cursor.fetchone():
-                flash("你已檢舉過這則留言，管理員正在處理。", "error")
-            else:
-                cursor.execute("""INSERT INTO reports (reporter_id, target_type, target_id, reason, description)
-                                  VALUES (%s, 'comment', %s, %s, %s)""", (session["user_id"], comment_id, COMMENT_REPORT_PREFIX + reason, description or None))
-                connection.commit()
-                flash("檢舉已送出，系統管理員會查看。", "success")
-    except Exception:
-        connection.rollback(); flash("檢舉失敗，請再試一次。", "error")
     finally:
         cursor.close(); connection.close()
     return redirect(url_for("member.trip_detail", trip_id=trip_id) + anchor)

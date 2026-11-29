@@ -5377,13 +5377,10 @@ html { scroll-behavior: smooth; }
 
 /* 每日行程時間軸：左邊留給連接線的空間，展開的編輯表單、留言都從內容欄開始，不會被線穿過 */
 .itinerary-day-group::before { left: 27px; width: 2px; opacity: .25; border-radius: 2px; }
-.itinerary-item > .itinerary-edit-panel,
-.itinerary-item > .item-comment-thread { position: relative; z-index: 1; margin-left: 74px; }
+.itinerary-item > .itinerary-edit-panel { position: relative; z-index: 1; margin-left: 74px; }
 .itinerary-item > .itinerary-edit-panel { margin-top: 12px; margin-bottom: 14px; padding: 16px 18px; background: #F8FBFB; border: 1px solid #E1EBEC; border-radius: 12px; }
-.itinerary-item > .item-comment-thread { margin-top: 4px; margin-bottom: 12px; }
 @media (max-width: 640px) {
-    .itinerary-item > .itinerary-edit-panel,
-    .itinerary-item > .item-comment-thread { margin-left: 40px; }
+    .itinerary-item > .itinerary-edit-panel { margin-left: 40px; }
     .itinerary-item > .itinerary-edit-panel { padding: 12px; }
 }
 

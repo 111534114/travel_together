@@ -127,7 +127,7 @@ class ChatReplyFeedTests(unittest.TestCase):
         self.assertNotIn("reply_to_message_id", cursor.execute.call_args_list[0].args[0])
 
 
-class TripDiscussionPreservedTests(unittest.TestCase):
+class TripDiscussionRemovedTests(unittest.TestCase):
     def post_comment(self, form):
         cursor = MagicMock()
         cursor.fetchone.return_value = {"itinerary_id": 3}
@@ -143,37 +143,41 @@ class TripDiscussionPreservedTests(unittest.TestCase):
         inserted = any(c.args[0].strip().startswith("INSERT INTO comments") for c in cursor.execute.call_args_list)
         return response, inserted
 
-    def test_trip_wide_comment_remains_available(self):
+    def test_trip_wide_comment_is_refused_and_goes_to_chat(self):
         response, inserted = self.post_comment({"content": "大家好"})
-        self.assertTrue(inserted)
-        self.assertTrue(response.headers["Location"].endswith("#discussion"))
+        self.assertFalse(inserted)
+        self.assertTrue(response.headers["Location"].endswith("#chat"))
 
-    def test_itinerary_item_comment_remains_available(self):
+    def test_itinerary_item_comment_is_refused(self):
         response, inserted = self.post_comment({"content": "這家要訂位", "itinerary_id": "3"})
-        self.assertTrue(inserted)
-        self.assertTrue(response.headers["Location"].endswith("#itinerary"))
+        self.assertFalse(inserted)
+        self.assertTrue(response.headers["Location"].endswith("#chat"))
 
     def test_proposal_comment_still_works(self):
         response, inserted = self.post_comment({"content": "我覺得不錯", "proposal_id": "3"})
         self.assertTrue(inserted)
         self.assertTrue(response.headers["Location"].endswith("#proposals"))
 
-    def test_trip_page_code_loads_discussion_and_reports(self):
+    def test_trip_page_code_no_longer_loads_discussion(self):
         with open("blueprints/member.py", encoding="utf-8") as source_file:
             source = source_file.read()
-        self.assertIn("_load_comments(", source)
-        self.assertIn("def report_comment(", source)
+        self.assertNotIn("_load_comments(", source)
+        self.assertNotIn("#discussion", source)
+        self.assertNotIn("def report_comment(", source)
 
 
 class TripPageTests(unittest.TestCase):
-    def test_discussion_and_chat_reply_are_both_available(self):
+    def test_discussion_tab_is_gone_and_chat_has_reply_bar(self):
         with open("templates/member/trip_detail.html", encoding="utf-8") as html_file:
             html = html_file.read()
-        self.assertIn('data-tab-target="discussion"', html)
-        self.assertIn('id="discussion"', html)
-        self.assertIn("member.report_comment", html)
+        self.assertNotIn('data-tab-target="discussion"', html)
+        self.assertNotIn('id="discussion"', html)
+        self.assertNotIn("member.report_comment", html)
+        self.assertIn('name="proposal_id" value="{{ p.proposal_id }}"', html)
+        self.assertIn('proposal_comments.get(p.proposal_id', html)
         self.assertIn('id="chatReplyBar"', html)
         self.assertIn('id="chatToast"', html)
+        self.assertIn("if (initial === 'discussion') initial = 'chat'", html)
 
 
 if __name__ == "__main__":

@@ -295,7 +295,9 @@ class AssistantTools:
 
     def budget(self, args):
         self.cursor.execute(
-            "SELECT COALESCE(SUM(amount),0) AS spent FROM expenses WHERE trip_id=%s AND expense_type='actual'",
+            # 記帳可以記外幣，換成行程幣別的金額在分攤裡；舊資料沒有分攤就用原本的金額
+            """SELECT COALESCE(SUM(COALESCE((SELECT SUM(es.split_amount) FROM expense_splits es WHERE es.expense_id = e.expense_id), e.amount)),0) AS spent
+               FROM expenses e WHERE e.trip_id=%s AND e.expense_type='actual'""",
             (self.trip["trip_id"],),
         )
         spent = float((self.cursor.fetchone() or {}).get("spent") or 0)

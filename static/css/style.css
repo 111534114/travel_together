@@ -5705,3 +5705,126 @@ body.itinerary-saving { cursor: progress; }
 /* 熱門景點放在右邊欄的第三個分頁：看每天行程時就在旁邊，直接往左拖 */
 .side-pane-places .itinerary-attraction-picker { min-width: 0; padding: 14px; background: #fff; border: 1px solid #E1EBEC; border-radius: 12px; }
 .side-pane-places .attraction-pick-list { max-height: 520px; }
+
+/* 聊天室：「以下是未讀訊息」分隔線 */
+#chat .chat-unread-divider { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; color: #C2410C; font-size: 12px; font-weight: 700; }
+#chat .chat-unread-divider::before, #chat .chat-unread-divider::after { content: ""; flex: 1; height: 1px; background: #F5B27A; }
+
+/* ===== 記帳(原本的「預算」分頁) ===== */
+.ledger-members-pill { padding: 4px 12px; color: var(--ocean-primary-dark); background: #E8F4F6; border-radius: 999px; font-size: 14px; font-weight: 700; }
+.ledger-summary { margin-bottom: 14px; padding: 16px 18px; background: linear-gradient(135deg, #F4FBFC, #E6F3F5); border: 1px solid #D6E9EC; border-radius: 14px; }
+.ledger-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.ledger-total small { color: #5D7275; font-weight: 700; }
+.ledger-total b { color: #17393D; font-size: 26px; }
+.ledger-total span { margin-left: auto; color: #5D7275; font-size: 14px; }
+.ledger-bar { margin: 10px 0 4px; }
+.ledger-bar.over span { background: #E5484D; }
+.ledger-over { margin: 2px 0 0; color: #C62F35; font-size: 13px; font-weight: 700; }
+.ledger-mine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 10px; margin-top: 12px; }
+.ledger-mine div { padding: 8px 10px; background: #fff; border-radius: 10px; }
+.ledger-mine small { display: block; color: #6B7F82; font-size: 12px; }
+.ledger-mine b { color: #1F3A3D; font-size: 16px; }
+.ledger-mine b.owe { color: #D64545; }
+.ledger-mine b.lent { color: #1E8A52; }
+.ledger-settle-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; color: #fff; background: var(--ocean-primary-dark); border: 0; border-radius: 10px; font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.ledger-settle-btn em { min-width: 20px; padding: 0 6px; color: var(--ocean-primary-dark); background: #fff; border-radius: 999px; font-size: 12px; font-style: normal; line-height: 20px; text-align: center; }
+.ledger-settle { margin-bottom: 14px; padding: 14px 16px; background: #FFFBF2; border: 1px solid #F3DDB0; border-radius: 12px; }
+.ledger-settle[hidden] { display: none; }
+.ledger-settle h4 { margin: 0 0 8px; }
+.ledger-settle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px dashed #F0D9A8; }
+.ledger-settle-row:first-of-type { border-top: 0; }
+.ledger-settle-row.me { font-weight: 700; }
+.ledger-settle-row strong { margin-left: auto; color: #B45309; }
+.ledger-settle-row form { margin: 0; }
+.ledger-day { margin-bottom: 14px; }
+.ledger-day h4 { display: flex; justify-content: space-between; margin: 0 0 6px; padding: 6px 2px; color: #4B5D60; font-size: 14px; border-bottom: 1px solid #E5EEEF; }
+.ledger-day h4 small { color: #6B7F82; font-weight: 600; }
+.ledger-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; color: inherit; text-align: left; background: #fff; border: 0; border-radius: 10px; font: inherit; cursor: pointer; }
+.ledger-row:hover, .ledger-row:focus-visible { background: #F2F8F9; outline: none; }
+.ledger-icon { display: grid; place-items: center; width: 44px; height: 44px; background: #EAF5F6; border-radius: 12px; font-size: 22px; }
+.ledger-main { min-width: 0; }
+.ledger-main b { display: block; overflow: hidden; color: #1F3A3D; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-main small { display: block; margin-top: 2px; color: #6B7F82; font-size: 12px; }
+.ledger-share { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+.ledger-share small { color: #8A9A9C; font-size: 11px; }
+.ledger-share b { font-size: 16px; }
+.ledger-share.owe b { color: #D64545; }
+.ledger-share.payer b { color: #1E8A52; }
+.ledger-share.settled b, .ledger-share.none { color: #8A9A9C; }
+.ledger-empty { padding: 30px 16px; color: #5D7275; text-align: center; background: #F7FBFC; border: 2px dashed #D6E4E6; border-radius: 14px; }
+.ledger-empty p { margin: 6px 0 0; }
+/* 右下角浮動按鈕(在通知鈴鐺左邊) */
+.ledger-fabs { position: fixed; right: 100px; bottom: 30px; z-index: 900; display: flex; gap: 12px; }
+.ledger-fabs[hidden] { display: none; }
+.ledger-fab { display: grid; place-items: center; width: 56px; height: 56px; color: #fff; border: 0; border-radius: 50%; font: inherit; font-size: 28px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(16, 42, 46, .25); }
+.ledger-fab.add { background: #2BAE66; }
+.ledger-fab.ai { font-size: 15px; background: linear-gradient(135deg, #7C5CE0, #5B8DEF); }
+.ledger-fab:hover { transform: translateY(-2px); }
+/* 記一筆的小視窗 */
+.ledger-dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 16px; box-shadow: 0 24px 60px rgba(16, 42, 46, .3); }
+.ledger-dialog::backdrop { background: rgba(16, 42, 46, .45); }
+.ledger-form { display: grid; gap: 12px; padding: 18px 20px; }
+.ledger-form header { display: flex; align-items: center; justify-content: space-between; }
+.ledger-form h3 { margin: 0; }
+.ledger-close { width: 32px; height: 32px; color: #5D7275; background: #F1F6F7; border: 0; border-radius: 50%; cursor: pointer; }
+.ledger-form label { display: grid; gap: 5px; color: #3D5154; font-weight: 600; font-size: 14px; }
+.ledger-form input, .ledger-form select, .ledger-form textarea { padding: 9px 11px; border: 1px solid #C5D5D7; border-radius: 8px; font: inherit; }
+.ledger-amount { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; }
+.ledger-amount input { font-size: 26px; font-weight: 800; text-align: right; }
+.ledger-convert { min-height: 1em; margin: -6px 0 0; color: #5D7275; font-size: 13px; text-align: right; }
+.ledger-cats, .ledger-split { margin: 0; padding: 0; border: 0; }
+.ledger-cats legend, .ledger-split legend { margin-bottom: 6px; color: #3D5154; font-weight: 600; font-size: 14px; }
+.ledger-split legend small { color: #1E8A52; font-weight: 600; }
+.ledger-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.ledger-cat { position: relative; }
+.ledger-cat input { position: absolute; opacity: 0; pointer-events: none; }
+.ledger-cat span { display: inline-block; padding: 7px 12px; background: #F2F7F8; border: 1px solid #DCE9EB; border-radius: 999px; font-weight: 600; cursor: pointer; }
+.ledger-cat input:checked + span { color: #fff; background: var(--ocean-primary-dark); border-color: var(--ocean-primary-dark); }
+.ledger-cat input:focus-visible + span { outline: 2px solid var(--ocean-primary, #0E7C86); outline-offset: 2px; }
+.ledger-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ledger-split-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ledger-split-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ledger-receipt-now { margin: -4px 0 0; font-size: 13px; }
+.ledger-detail { padding: 10px 12px; background: #F7FBFC; border-radius: 10px; font-size: 13px; }
+.ledger-detail[hidden] { display: none; }
+.ledger-detail ul { margin: 6px 0; padding: 0; list-style: none; }
+.ledger-detail li { display: grid; grid-template-columns: 1fr auto 70px; gap: 8px; padding: 4px 0; }
+.ledger-detail em { font-style: normal; font-weight: 700; text-align: right; }
+.ledger-detail em.unpaid { color: #D64545; }
+.ledger-detail em.paid { color: #1E8A52; }
+.ledger-detail small { display: block; color: #6B7F82; }
+.ledger-form footer { display: flex; align-items: center; gap: 8px; }
+.ledger-form footer span { flex: 1; }
+.ledger-ai-result p { margin: 0 0 4px; font-size: 13px; }
+.ledger-ai-loading { color: #5B8DEF; font-weight: 700; }
+.ledger-ai-ok { color: #1E8A52; font-weight: 700; }
+.ledger-ai-warn { color: #B45309; }
+.ledger-ai-error { color: #C62F35; font-weight: 700; }
+/* 視窗裡的東西要藏就真的藏起來(按鈕本身的 display 會蓋掉 hidden) */
+.ledger-form [hidden], .ledger-dialog [hidden] { display: none !important; }
+/* 「幫誰分」的人頭小卡：一顆一顆橫排(不要被上面 label 的直排規則影響) */
+.ledger-form .split-member-chip { position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; color: #5F6F72; background: #fff; border: 1px solid #C5D5D7; border-radius: 999px; font-weight: 600; cursor: pointer; user-select: none; }
+.ledger-form .split-member-chip:has(input:checked) { color: var(--ocean-primary-dark); background: #E0F6F8; border-color: var(--ocean-primary); }
+.ledger-form .split-member-chip input { position: absolute; opacity: 0; pointer-events: none; padding: 0; }
+/* 「我的花費」底下的小字：已付多少、還欠多少 */
+.ledger-mine-split { display: block; margin-top: 2px; color: #D64545; font-size: 12px; font-style: normal; font-weight: 600; }
+.ledger-mine-split.done { color: #1E8A52; }
+/* 面板裡的「＋ 記一筆」「📷 拍收據自動填」 */
+.ledger-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ledger-actions .member-btn { flex: 1 1 180px; justify-content: center; font-size: 16px; }
+.ledger-empty .member-btn { margin-top: 12px; }
+/* 右下角浮動按鈕會蓋住最後一筆，清單底下多留一點空間 */
+.ledger-list { padding-bottom: 80px; }
+@media (max-width: 700px) {
+    .ledger-mine { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ledger-settle-btn { grid-column: 1 / -1; justify-content: center; }
+}
+@media (max-width: 560px) {
+    .ledger-fabs { right: 88px; bottom: 22px; gap: 10px; }
+    .ledger-fab { width: 50px; height: 50px; font-size: 24px; }
+    .ledger-fab.ai { font-size: 13px; }
+    .ledger-total b { font-size: 22px; }
+    .ledger-mine b { font-size: 14px; }
+    .ledger-amount { grid-template-columns: 110px minmax(0, 1fr); }
+    .ledger-two { grid-template-columns: 1fr; }
+}

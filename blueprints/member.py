@@ -32,6 +32,7 @@ import pending_actions
 import booking_compare
 from place_matching import SITE_PLACE_COLUMNS, find_site_place, search_site_places
 import currency_rates
+import ledger
 import theme_parks
 import weather
 from ai_client import AIUnavailable, ai_ready, ask_json
@@ -2448,7 +2449,10 @@ def trip_detail(trip_id):
             ORDER BY (a.city_id = %s) DESC, a.is_popular DESC, a.attraction_id DESC
             LIMIT 20
         """, (trip["country_id"], trip["city_id"])); popular_attractions = cursor.fetchall()
-        cursor.execute("SELECT COALESCE(SUM(amount),0) AS actual FROM expenses WHERE trip_id=%s AND expense_type='actual'", (trip_id,)); actual = cursor.fetchone()["actual"]
+        expense_categories = ledger.ensure_categories(cursor)
+        connection.commit()  # 第一次用記帳時會補上預設類別，要存起來
+        ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories)
+        actual = ledger_data["total"]  # 已花多少：換成行程幣別後加總(只算實際支出)
         transport_summary = _summarize_transport_time(itinerary)
         stay_tier = request.args.get("tier") if request.args.get("tier") in smart_trip.LODGING_TIERS else "mid"
         try:
@@ -2460,7 +2464,7 @@ def trip_detail(trip_id):
         my_preference, my_preference_source = trip_preferences.my_form_values(cursor, preference_rows, session["user_id"])
     finally:
         cursor.close(); connection.close()
-    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
+    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
 
 
 @member_bp.route("/trips/<int:trip_id>/export/excel")
@@ -4393,6 +4397,169 @@ def add_expense(trip_id):
     finally:
         cursor.close(); connection.close()
     return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#budget")
+
+
+def _ledger_permission(trip, expense):
+    """修改／刪除一筆帳：記這筆的人、付錢的人、或行程建立者。"""
+    return session["user_id"] in (expense["created_by"], expense["payer_id"]) or trip["member_role"] == "owner"
+
+
+@member_bp.route("/trips/<int:trip_id>/ledger", methods=["POST"])
+@member_bp.route("/trips/<int:trip_id>/ledger/<int:expense_id>", methods=["POST"])
+@login_required("member")
+def save_ledger_expense(trip_id, expense_id=None):
+    """記帳：新增或修改一筆。金額可以用外幣記，分攤一律換成行程幣別存進 expense_splits。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id) + "#budget")
+    form = request.form
+    name = form.get("expense_name", "").strip()[:150]
+    try:
+        amount = Decimal(form.get("amount", "").strip())
+        if amount <= 0 or amount > Decimal("99999999"): raise InvalidOperation
+    except (InvalidOperation, ValueError):
+        amount = None
+    try:
+        expense_date = date.fromisoformat(form.get("expense_date", ""))
+    except ValueError:
+        expense_date = None
+    note = form.get("note", "").strip()[:1000] or None
+    if not name or amount is None or expense_date is None:
+        flash("請填好名稱、金額和日期。", "error"); return back
+
+    connection = _connection_or_home()
+    if connection is None: return back
+    cursor = connection.cursor(dictionary=True)
+    new_receipt = old_receipt = None
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("你沒有這個行程的記帳權限。", "error"); return back
+        existing = None
+        if expense_id:
+            cursor.execute("SELECT * FROM expenses WHERE expense_id=%s AND trip_id=%s", (expense_id, trip_id))
+            existing = cursor.fetchone()
+            if not existing:
+                flash("找不到這筆帳。", "error"); return back
+            if not _ledger_permission(trip, existing):
+                flash("只有記這筆的人、付錢的人或行程建立者可以修改。", "error"); return back
+
+        currency = form.get("currency", trip["currency"]).strip().upper()
+        if currency != trip["currency"] and currency not in ledger.CURRENCIES:
+            flash("不支援這個幣別。", "error"); return back
+        converted = currency_rates.convert(amount, currency, trip["currency"])
+        if converted is None:
+            flash("目前查不到這個幣別的匯率，請改用行程的幣別記帳。", "error"); return back
+        total_in_trip = Decimal(str(converted)).quantize(Decimal("0.01"))
+
+        cursor.execute("SELECT user_id FROM trip_members WHERE trip_id=%s AND join_status='accepted'", (trip_id,))
+        member_ids = {row["user_id"] for row in cursor.fetchall()}
+        payer_id = form.get("payer_id", type=int) or session["user_id"]
+        split_ids = sorted({int(uid) for uid in form.getlist("split_user_ids") if uid.isdigit()} & member_ids)
+        if payer_id not in member_ids:
+            flash("付錢的人要是這趟行程的旅伴。", "error"); return back
+        if not split_ids:
+            flash("請至少選一位要分攤的人。", "error"); return back
+        category_id = form.get("category_id", type=int)
+        if category_id and category_id not in {c["category_id"] for c in ledger.ensure_categories(cursor)}:
+            category_id = None
+        receipt = save_uploaded_attachment(request.files.get("receipt"), "receipts") if request.files.get("receipt") else None
+        new_receipt = receipt["relative_path"] if receipt else None
+        scope = "personal" if split_ids == [payer_id] else "shared"
+
+        if existing:
+            old_receipt = existing["receipt_path"] if new_receipt else None
+            cursor.execute("""UPDATE expenses SET category_id=%s, payer_id=%s, expense_name=%s, expense_type='actual', scope=%s,
+                              amount=%s, currency=%s, expense_date=%s, note=%s, receipt_path=COALESCE(%s, receipt_path)
+                              WHERE expense_id=%s AND trip_id=%s""",
+                           (category_id, payer_id, name, scope, amount, currency, expense_date, note, new_receipt, expense_id, trip_id))
+            cursor.execute("DELETE FROM expense_splits WHERE expense_id=%s", (expense_id,))
+        else:
+            cursor.execute("""INSERT INTO expenses (trip_id,category_id,created_by,payer_id,expense_name,expense_type,scope,amount,currency,expense_date,note,receipt_path)
+                              VALUES (%s,%s,%s,%s,%s,'actual',%s,%s,%s,%s,%s,%s)""",
+                           (trip_id, category_id, session["user_id"], payer_id, name, scope, amount, currency, expense_date, note, new_receipt))
+            expense_id = cursor.lastrowid
+        now = datetime.now()
+        for uid, share in ledger.split_equally(total_in_trip, split_ids):
+            paid = uid == payer_id  # 付錢的人自己那一份不用還
+            cursor.execute("INSERT INTO expense_splits (expense_id,user_id,split_amount,settlement_status,paid_at) VALUES (%s,%s,%s,%s,%s)",
+                           (expense_id, uid, share, "paid" if paid else "unpaid", now if paid else None))
+        connection.commit()
+        if old_receipt: delete_uploaded_image(old_receipt)
+        shown = f"{currency} {amount:,.2f}".rstrip("0").rstrip(".")
+        flash((f"已修改「{name}」。" if existing else f"已記一筆「{name}」{shown}") +
+              (f"，{len(split_ids)} 人平分。" if scope == "shared" else "（個人支出）。"), "success")
+    except ValueError as error:
+        connection.rollback(); flash(str(error), "error")
+        if new_receipt: delete_uploaded_image(new_receipt)
+    except Exception:
+        current_app.logger.exception("記帳失敗 trip_id=%s", trip_id)
+        connection.rollback(); flash("記帳失敗，請再試一次。", "error")
+        if new_receipt: delete_uploaded_image(new_receipt)
+    finally:
+        cursor.close(); connection.close()
+    return back
+
+
+@member_bp.route("/trips/<int:trip_id>/ledger/<int:expense_id>/delete", methods=["POST"])
+@login_required("member")
+def delete_ledger_expense(trip_id, expense_id):
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id) + "#budget")
+    connection = _connection_or_home()
+    if connection is None: return back
+    cursor = connection.cursor(dictionary=True)
+    files = []
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        cursor.execute("SELECT * FROM expenses WHERE expense_id=%s AND trip_id=%s", (expense_id, trip_id))
+        expense = cursor.fetchone()
+        if not trip or not expense:
+            flash("找不到這筆帳。", "error"); return back
+        if not _ledger_permission(trip, expense):
+            flash("只有記這筆的人、付錢的人或行程建立者可以刪除。", "error"); return back
+        cursor.execute("SELECT receipt_path FROM expense_items WHERE expense_id=%s AND receipt_path IS NOT NULL", (expense_id,))
+        files = [row["receipt_path"] for row in cursor.fetchall()] + ([expense["receipt_path"]] if expense["receipt_path"] else [])
+        cursor.execute("DELETE FROM expense_splits WHERE expense_id=%s", (expense_id,))
+        cursor.execute("DELETE FROM expense_items WHERE expense_id=%s", (expense_id,))
+        cursor.execute("DELETE FROM expenses WHERE expense_id=%s AND trip_id=%s", (expense_id, trip_id))
+        connection.commit()
+        for path in files: delete_uploaded_image(path)
+        flash(f"已刪除「{expense['expense_name']}」。", "success")
+    except Exception:
+        connection.rollback(); flash("刪除失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
+
+
+@member_bp.route("/trips/<int:trip_id>/ledger/settle", methods=["POST"])
+@login_required("member")
+def settle_ledger(trip_id):
+    """結餘的「已還」：把這兩個人之間所有還沒還的分攤都標成已還(兩個方向都算，因為畫面上是互相抵銷後的金額)。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id) + "#budget")
+    from_id = request.form.get("from_id", type=int)
+    to_id = request.form.get("to_id", type=int)
+    if not from_id or not to_id or from_id == to_id:
+        flash("結算資料不完整。", "error"); return back
+    connection = _connection_or_home()
+    if connection is None: return back
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("你沒有這個行程的記帳權限。", "error"); return back
+        if session["user_id"] not in (from_id, to_id) and trip["member_role"] != "owner":
+            flash("只有還錢、收錢的人或行程建立者可以標記已還。", "error"); return back
+        cursor.execute("""UPDATE expense_splits es JOIN expenses e ON e.expense_id = es.expense_id
+                          SET es.settlement_status='paid', es.paid_at=NOW()
+                          WHERE e.trip_id=%s AND es.settlement_status='unpaid'
+                            AND ((es.user_id=%s AND e.payer_id=%s) OR (es.user_id=%s AND e.payer_id=%s))""",
+                       (trip_id, from_id, to_id, to_id, from_id))
+        connection.commit()
+        flash("已標記為還清。", "success")
+    except Exception:
+        connection.rollback(); flash("操作失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
 
 
 @member_bp.route("/trips/<int:trip_id>/splits/<int:split_id>/mark-paid", methods=["POST"])

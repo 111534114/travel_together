@@ -31,33 +31,33 @@
 
   function buildSteps() {
     const list = [];
-    const links = Array.from(document.querySelectorAll('.member-sidenav a.side-link'));
-    const addedNames = new Set();
-    function addNavStep(name) {
-      const entry = NAV_STEPS.find(([stepName]) => stepName === name);
-      if (!entry) return;
-      const link = links.find((a) => a.textContent.trim() === name);
-      if (link && visible(link)) { list.push({ target: link, title: name, text: entry[1] }); addedNames.add(name); }
-    }
-    // 「公開行程」是我們最大的亮點，不管這頁有沒有搜尋面板，都讓它當整個導覽的第一步
-    addNavStep('公開行程');
+    // 1. 左側選單：照畫面上由上到下的順序走(首頁 → 公開行程 → 目的地天氣 → … → 個人資料／語言／字體大小 → 註冊)，
+    //    跟使用者眼睛看到的順序一樣，不會跳來跳去。每一步的說明文字照舊從 NAV_STEPS 拿。
+    const sideItems = [];
+    // 只看連結本身的文字，不算裡面的小紅點數字(「我的旅程」旁邊有未讀數時，整段文字會變成「我的旅程3」而對不到)
+    const linkName = (link) => Array.from(link.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim();
+    document.querySelectorAll('.member-sidenav a.side-link').forEach((link) => {
+      const entry = NAV_STEPS.find(([name]) => name === linkName(link));
+      if (entry && visible(link)) sideItems.push({ target: link, title: entry[0], text: entry[1] });
+    });
+    const font = document.querySelector('.font-size-control');
+    if (font && visible(font)) sideItems.push({ target: font, title: '字體大小', text: '覺得字太小或太大，可以在這裡調整，下次打開網站會記住。' });
+    const language = document.querySelector('.language-select');
+    if (language && visible(language)) sideItems.push({ target: language, title: '語言', text: '可以把網站切換成英文。' });
+    // 依它們在頁面上的先後位置排好(選單底下的語言、字體大小也會排在正確的位置)
+    sideItems.sort((a, b) => (a.target.compareDocumentPosition(b.target) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    list.push(...sideItems);
+    // 2. 這一頁中間的搜尋區(只有首頁、住宿／機票／火車查詢頁才有)
     const searchTabs = document.querySelector('.search-tabs');
     if (searchTabs) list.push({ target: searchTabs, title: '搜尋面板', text: '在這裡切換「住宿」「機票」「高鐵／火車票」，填好條件就能查詢。' });
     const searchCard = document.querySelector('.booking-search-card');
     if (searchCard) list.push({ target: searchCard, title: '搜尋條件', text: '修改目的地、日期、人數後按「搜尋」。機票可以選單程或來回，住宿可以選房間數、大人與小孩。' });
     const sidebar = document.querySelector('.results-sidebar');
     if (sidebar) list.push({ target: sidebar, title: '篩選與排序', text: '用價格、星級、設施等條件縮小範圍。' });
-    NAV_STEPS.forEach(([name, text]) => {
-      if (addedNames.has(name)) return;
-      const link = links.find((a) => a.textContent.trim() === name);
-      if (link && visible(link)) list.push({ target: link, title: name, text });
-    });
+    // 3. 右下角的通知鈴鐺
     const bell = document.getElementById('memberNotificationBell');
     if (bell && visible(bell)) list.push({ target: bell, title: '通知', text: '旅程邀請、留言回覆等通知會出現在這裡。' });
-    const font = document.querySelector('.font-size-control');
-    if (font && visible(font)) list.push({ target: font, title: '字體大小', text: '覺得字太小或太大，可以在這裡調整，下次打開網站會記住。' });
-    const language = document.querySelector('.language-select');
-    if (language && visible(language)) list.push({ target: language, title: '語言', text: '可以把網站切換成英文。' });
     if (!list.length) list.push({ target: null, title: '系統導覽', text: '請從左側選單開始探索網站的功能。' });
     return list;
   }

@@ -2454,13 +2454,14 @@ body {
     background: var(--ocean-primary-dark);
 }
 
-/* 第一次進來被導去「旅伴偏好」時，提醒使用者「每日行程」在這裡可以點 */
+/* 第一次進來被導去「旅伴偏好」時，提醒使用者「每日行程」在這裡可以點。
+   不塗深色(不然看起來像兩個分頁都被選中)，只用淡色框＋👉；跳 3 下就停，👉 留著 */
 .trip-tab.is-nudging {
     position: relative;
     z-index: 1;
-    color: #ffffff;
-    background: var(--ocean-primary-dark);
-    animation: trip-tab-nudge 1.4s ease-in-out infinite;
+    color: var(--ocean-primary-dark);
+    box-shadow: inset 0 0 0 2px rgba(0, 169, 192, .45);
+    animation: trip-tab-nudge 1.4s ease-in-out 3;
 }
 
 .trip-tab.is-nudging::before {
@@ -2469,19 +2470,17 @@ body {
     inset: 0;
     border-radius: inherit;
     box-shadow: 0 0 0 0 rgba(0, 169, 192, .55);
-    animation: trip-tab-ring 1.4s ease-out infinite;
+    animation: trip-tab-ring 1.4s ease-out 3;
     pointer-events: none;
     z-index: -1;
 }
 
 .trip-tab.is-nudging::after {
-    content: "👉";
-    position: absolute;
-    left: 50%;
-    top: -22px;
-    transform: translateX(-50%);
-    font-size: 16px;
-    animation: trip-tab-point 1.4s ease-in-out infinite;
+    content: "👈";  /* 放在按鈕裡面，不會被分頁列的邊框切掉 */
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 14px;
+    animation: trip-tab-point 1.4s ease-in-out 3;
     pointer-events: none;
 }
 
@@ -2496,8 +2495,8 @@ body {
 }
 
 @keyframes trip-tab-point {
-    0%, 100% { transform: translateX(-50%) rotate(90deg) translateY(0); }
-    50% { transform: translateX(-50%) rotate(90deg) translateY(4px); }
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(-4px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2740,6 +2739,9 @@ body {
 .itinerary-drag-handle:active {
     cursor: grabbing;
 }
+
+
+
 
 .itinerary-trash-zone {
     position: fixed;
@@ -5684,4 +5686,22 @@ html { scroll-behavior: smooth; }
 .trip-alert.chat { color: #C62F35; background: #FFF1F1; border: 1px solid #F5C2C4; }
 .trip-alert:hover { filter: brightness(.96); }
 
-}
+/* ===== 每日行程：拖進拖出 ===== */
+.attraction-pick-card[draggable="true"] { cursor: grab; }
+.attraction-pick-card[draggable="true"]:active { cursor: grabbing; }
+/* 拖曳中：可以放的那一天亮起來 */
+.itinerary-day-group.is-drop-target { outline: 2px dashed rgba(0, 169, 192, .55); outline-offset: 4px; border-radius: 10px; }
+/* 熱門景點拖進來時，顯示「會放在這裡」的位置 */
+.itinerary-drop-marker { margin: 6px 0 6px 74px; padding: 8px 12px; color: var(--ocean-primary-dark); background: #E6F6F8; border: 2px dashed #7CCAD3; border-radius: 10px; font-size: 13px; font-weight: 700; text-align: center; }
+/* 還沒有項目的日子：只在拖曳中出現 */
+.itinerary-empty-day .itinerary-day-group.is-empty-slot { min-height: 64px; margin: 6px 0 14px; padding: 6px; border: 2px dashed #C9DEE1; border-radius: 12px; background: #F7FBFC; }
+.itinerary-empty-day .itinerary-day-group.is-empty-slot::before,
+.itinerary-empty-day .itinerary-day-group.is-empty-slot::after { display: none; }  /* 不要畫時間軸的線和圓點 */
+.itinerary-empty-day .empty-slot-hint { margin: 0; padding: 14px; color: #6B7F82; font-size: 13px; text-align: center; }
+.itinerary-empty-day .is-empty-slot:has(.itinerary-item, .itinerary-drop-marker) .empty-slot-hint { display: none; }
+.itinerary-empty-day .itinerary-drop-marker { margin-left: 0; }
+body.itinerary-saving { cursor: progress; }
+@media (max-width: 560px) { .itinerary-drop-marker { margin-left: 40px; } }
+/* 熱門景點放在右邊欄的第三個分頁：看每天行程時就在旁邊，直接往左拖 */
+.side-pane-places .itinerary-attraction-picker { min-width: 0; padding: 14px; background: #fff; border: 1px solid #E1EBEC; border-radius: 12px; }
+.side-pane-places .attraction-pick-list { max-height: 520px; }

@@ -76,10 +76,26 @@ class DraftConnection:
 class LineLedgerTests(unittest.TestCase):
     def test_request_syntax_and_limits(self):
         self.assertEqual(line_ledger.parse_request("記帳 午餐 1,200 JPY"), ("午餐", Decimal("1200"), "JPY"))
+        for message, expected in (
+            ("記帳 午餐300", ("午餐", Decimal("300"), "")),
+            ("記帳午餐300元", ("午餐", Decimal("300"), "TWD")),
+            ("幫我記一筆帳：晚餐花了350塊", ("晚餐", Decimal("350"), "TWD")),
+            ("午餐花了300元", ("午餐", Decimal("300"), "TWD")),
+            ("午餐300元", ("午餐", Decimal("300"), "TWD")),
+            ("記帳 7-11午餐 NT$300", ("7-11午餐", Decimal("300"), "TWD")),
+            ("記帳 午餐300日圓", ("午餐", Decimal("300"), "JPY")),
+            ("記帳 午餐３００元", ("午餐", Decimal("300"), "TWD")),
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(line_ledger.parse_request(message), expected)
+                self.assertTrue(line_ledger.is_command(message))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 -10"))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 0"))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 100000000"))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 300 XYZ"))
+        self.assertIsNone(line_ledger.parse_request("台北101"))
+        self.assertFalse(line_ledger.is_command("台北101"))
+        self.assertIsNone(line_ledger.parse_request("午餐300"))
         self.assertTrue(line_ledger.is_command("記帳 午餐 300"))
 
     def test_confirm_writes_once_to_website_tables(self):
@@ -187,8 +203,8 @@ class LineLedgerTests(unittest.TestCase):
 
     def test_text_command_reaches_ledger_flow(self):
         with patch("line_commands.line_ledger.start", return_value="請選旅程") as start:
-            self.assertEqual(line_commands.reply_for("U1", "記帳 午餐 300"), "請選旅程")
-        start.assert_called_once_with("U1", "記帳 午餐 300")
+            self.assertEqual(line_commands.reply_for("U1", "記帳 午餐300"), "請選旅程")
+        start.assert_called_once_with("U1", "記帳 午餐300")
 
     def test_unpaid_split_uses_trip_currency_in_line(self):
         cursor = MagicMock()

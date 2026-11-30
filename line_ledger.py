@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 import time
+import unicodedata
 
 from mysql.connector import Error
 
@@ -19,33 +20,55 @@ import ledger
 import line_flex as flex
 
 
-COMMAND = re.compile(r"^\s*記帳(?:\s|$)")
-REQUEST = re.compile(r"^\s*記帳\s+(.+?)\s+([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?:\s+([A-Za-z]{3}))?\s*$")
+COMMAND = re.compile(r"^\s*(?:請\s*)?(?:幫我\s*)?記(?:一筆)?帳\s*[:：]?\s*")
+AMOUNT_AT_END = re.compile(
+    r"(?<![0-9,.\-])(?:(?P<prefix>NT\$|\$|[A-Za-z]{3})\s*)?"
+    r"(?P<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*"
+    r"(?P<suffix>[A-Za-z]{3}|元|塊(?:錢)?|日圓|日元)?\s*$",
+    re.IGNORECASE,
+)
 POSTBACK = re.compile(r"^lineledger:([0-9a-f]{16}):(trip|payer|split|confirm|cancel)(?::([A-Za-z0-9_-]{1,20}))?$")
 PREFIX = "line_ledger_"
 EXPIRY_SECONDS = 15 * 60
 MAX_CHOICES = 10
-USAGE = "記帳方式：輸入「記帳 午餐 300」；外幣可輸入「記帳 午餐 300 JPY」。接著選旅程、付款人及分攤方式，最後按確認。"
+USAGE = ("可以輸入「記帳 午餐300」、「記帳 午餐 300 JPY」，也可以說「午餐花了300元」。"
+         "接著選旅程、付款人及分攤方式，最後按確認。")
 
 
 def is_command(text):
-    return bool(COMMAND.match(text or ""))
+    return bool(COMMAND.match(text or "")) or parse_request(text) is not None
 
 
 def parse_request(text):
-    match = REQUEST.fullmatch(text or "")
+    content = unicodedata.normalize("NFKC", text or "").strip()
+    command = COMMAND.match(content)
+    if command:
+        content = content[command.end():].strip()
+    match = AMOUNT_AT_END.search(content)
     if not match:
         return None
-    name = match.group(1).strip()
+    name_part = content[:match.start()].strip(" \t:：，,。")
+    natural = re.search(r"(?:花了?|花費|付了?|支出)$", name_part)
+    if not command and not match.group("suffix") and not natural:
+        return None
+    name = (name_part[:natural.start()] if natural else name_part).strip(" \t:：，,。")
     if not name or len(name) > 60:
         return None
     try:
-        amount = Decimal(match.group(2).replace(",", ""))
+        amount = Decimal(match.group("amount").replace(",", ""))
     except InvalidOperation:
         return None
     if amount <= 0 or amount > Decimal("99999999"):
         return None
-    currency = (match.group(3) or "").upper()
+    prefix = (match.group("prefix") or "").upper()
+    suffix = (match.group("suffix") or "").upper()
+    currency_names = {"NT$": "TWD", "$": "TWD", "元": "TWD", "塊": "TWD", "塊錢": "TWD",
+                      "日圓": "JPY", "日元": "JPY"}
+    prefix = currency_names.get(prefix, prefix)
+    suffix = currency_names.get(suffix, suffix)
+    if prefix and suffix and prefix != suffix:
+        return None
+    currency = prefix or suffix
     if currency and currency not in ledger.CURRENCIES:
         return None
     return name, amount, currency

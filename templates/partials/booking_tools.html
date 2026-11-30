@@ -87,10 +87,9 @@
       {{ range_slider('出發時間', 'depart_time', 0, 1439, 'time', step=15) }}
       {{ range_slider('抵達時間', 'arrival_time', 0, 1439, 'time', step=15) }}
     </div>
-    {% if duration_bounds or layover_bounds %}
+    {% if layover_bounds and request.endpoint == 'visitor_multi_city_flight_search' %}  {# 中停時長只在多座城市頁顯示 #}
     <div class="facet-section">
       <span class="facet-title">時長</span>
-      {% if duration_bounds %}{{ range_slider('旅程時長', 'duration', duration_bounds[0], duration_bounds[1], 'duration', step=5) }}{% endif %}
       {% if layover_bounds %}{{ range_slider('中停時長', 'layover', layover_bounds[0], layover_bounds[1], 'duration', step=5) }}{% endif %}
     </div>
     {% endif %}

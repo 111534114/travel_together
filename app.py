@@ -7,7 +7,7 @@ import re  # 匯入正規表示式模組，用來驗證註冊欄位格式
 import secrets  # 匯入 secrets 模組，用來產生忘記密碼用的隨機 token
 from urllib.parse import quote, unquote_plus, urlsplit # SerpApi 表單資料解碼與公開 OAuth 網址判斷
 from booking_search import (
-    TRAIN_TYPE_LABELS, apply_facets, apply_time_band, apply_value_range, booking_bp, facet_options,
+    AIRCRAFT_ORDER, TRAIN_TYPE_LABELS, apply_facets, apply_time_band, apply_value_range, booking_bp, facet_options,
     filter_prices, mark_saved_live_trains, price_buckets, price_range, time_band_options, value_range,
 )
 import continents  # 洲名 → 國家清單
@@ -764,6 +764,8 @@ def _db_hotel_card(row, nights):
 
 
 def _render_live_hotels(hotels, destination, checkin, checkout, guests, nights, next_page_token, party, source="live", live_failed=False, stay_too_long=False):
+    if source == "live":
+        hotels = [h for h in hotels if (h.get("price") or 0) > 0]  # 沒有價格(Google 沒給報價、當天客滿)的住宿不列出，不要顯示一堆沒價格的項目
     star_facets = _hotel_facet(hotels, "star", lambda v: f"{v} 星級", sort_key=lambda o: -int(o["value"]))
     # 側邊欄不列「度假租屋」，只留「飯店」一個選項(結果裡有混到租屋時才有篩選意義)
     type_facets = [f for f in _hotel_facet(hotels, "property_type", lambda v: v) if f["value"] == "飯店"]
@@ -1150,7 +1152,7 @@ def visitor_flight_search():
     alliance_facets = facet_options(all_flights, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price")
     stops_facets = facet_options(all_flights, "stops_label", price_field="price")
     layover_city_facets = facet_options(all_flights, "layover_city", price_field="price")
-    aircraft_facets = facet_options(all_flights, "airplane_category", price_field="price")
+    aircraft_facets = facet_options(all_flights, "airplane_category", price_field="price", order=AIRCRAFT_ORDER)
     origin_airport_labels = {code: _airport_facet_label(code) for code in {r.get("origin_airport_code") for r in all_flights if r.get("origin_airport_code")}}
     destination_airport_labels = {code: _airport_facet_label(code) for code in {r.get("destination_airport_code") for r in all_flights if r.get("destination_airport_code")}}
     origin_airport_facets = facet_options(all_flights, "origin_airport_code", labels=origin_airport_labels, price_field="price")
@@ -1319,7 +1321,7 @@ def _flight_filtering(rows):
         alliance_facets=facet_options(rows, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price"),
         stops_facets=facet_options(rows, "stops_label", price_field="price"),
         layover_city_facets=facet_options(rows, "layover_city", price_field="price"),
-        aircraft_facets=facet_options(rows, "airplane_category", price_field="price"),
+        aircraft_facets=facet_options(rows, "airplane_category", price_field="price", order=AIRCRAFT_ORDER),
         origin_airport_facets=facet_options(rows, "origin_airport_code", labels=origin_labels, price_field="price"),
         destination_airport_facets=facet_options(rows, "destination_airport_code", labels=destination_labels, price_field="price"),
         duration_bounds=duration_bounds, layover_bounds=layover_bounds,
@@ -1501,7 +1503,7 @@ def visitor_multi_city_flight_search():
         alliance_facets=facet_options(all_rows, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price"),
         stops_facets=facet_options(all_rows, "stops_label", price_field="price"),
         layover_city_facets=facet_options(all_rows, "layover_city", price_field="price"),
-        aircraft_facets=facet_options(all_rows, "airplane_category", price_field="price"),
+        aircraft_facets=facet_options(all_rows, "airplane_category", price_field="price", order=AIRCRAFT_ORDER),
         origin_airport_facets=facet_options(all_rows, "origin_airport_code", labels=origin_airport_labels, price_field="price"),
         destination_airport_facets=facet_options(all_rows, "destination_airport_code", labels=destination_airport_labels, price_field="price"),
         duration_bounds=duration_bounds,

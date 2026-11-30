@@ -195,7 +195,10 @@ def value_range(rows, field):
     return min(values), max(values)
 
 
-def facet_options(rows, field, labels=None, price_field=None):
+AIRCRAFT_ORDER = ['大型飛機', '中型飛機', '小型飛機']  # 機型篩選的顯示順序
+
+
+def facet_options(rows, field, labels=None, price_field=None, order=None):
     """算出目前搜尋結果裡，某個欄位(例如航空公司、聯盟、車種)有哪些不同的值可以勾選篩選，
     附帶各自的筆數、顯示用文字；只有 2 種以上的值才有篩選意義，否則回傳空清單(不顯示篩選)。
     有給 price_field 的話，每個選項還會附上這個值底下所有結果的最低價(例如「日本航空」最便宜的那班多少錢)，
@@ -221,7 +224,8 @@ def facet_options(rows, field, labels=None, price_field=None):
             }
             for value, count in counts.items()
         ),
-        key=lambda opt: -opt['count']
+        # 有給 order 就照指定的順序排(例如機型：大型、中型、小型)，沒列在裡面的排最後；否則依筆數多的在前
+        key=(lambda opt: (order.index(opt['value']) if opt['value'] in order else len(order), -opt['count'])) if order else (lambda opt: -opt['count'])
     )
 
 
@@ -352,6 +356,9 @@ def filter_prices(rows, field, duration_field=None, stops_field=None, cabin_fiel
                 return 24 * 60  # 時間格式不對的(理論上不會發生)排到最後面，不要讓排序整個失敗
 
         result.sort(key=_depart_minutes, reverse=(sort == 'depart_latest'))
+    if stops_field and stops_filter != 'connecting':
+        # 機票的原則：不管用哪種排序，直飛的航班一律排在轉機的前面(Python 的排序是穩定的，直飛與轉機各自維持上面排好的順序)
+        result.sort(key=lambda r: bool(r.get(stops_field)))
     return result
 
 

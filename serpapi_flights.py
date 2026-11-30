@@ -133,17 +133,25 @@ def search_flight_offers(origin_keyword, destination_keyword, departure_date, re
     if cabin_class and cabin_class in CABIN_CLASS_QUERY_CODES:
         params["travel_class"] = CABIN_CLASS_QUERY_CODES[cabin_class]
 
-    try:
-        resp = _get(params, 15)
-        resp.raise_for_status()
-        offers = _parse_offers(resp.json(), adults + children)
-        if more:
-            offers = _merge_more(params, offers)
-        _cache[cache_key] = (time.time() + CACHE_TTL_SECONDS, offers)
-        return offers
-    except Exception as error:
-        print("SerpApi 機票查詢失敗：", error)
-        return None
+    # 偶爾單次查詢會逾時或暫時失敗(Google 回應比較慢的航線)，一失敗就退回「固定班表」會讓使用者以為沒有即時報價，
+    # 所以逾時拉長到 30 秒，並且失敗時再試一次。額度用完/金鑰無效(401/403/429)重試也沒用，直接放棄。
+    last_error = None
+    for _attempt in range(2):
+        try:
+            resp = _get(params, 30)
+            resp.raise_for_status()
+            offers = _parse_offers(resp.json(), adults + children)
+            if more:
+                offers = _merge_more(params, offers)
+            _cache[cache_key] = (time.time() + CACHE_TTL_SECONDS, offers)
+            return offers
+        except Exception as error:
+            last_error = error
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            if status in (400, 401, 403, 429):
+                break
+    print("SerpApi 機票查詢失敗：", last_error)
+    return None
 
 
 def _merge_more(params, offers):
@@ -266,6 +274,11 @@ def get_booking_redirect(origin_keyword, destination_keyword, departure_date, bo
         data = resp.json()
         booking_options = data.get("booking_options") or []
 
+        selected_numbers = set()
+        for group in data.get("selected_flights") or []:
+            for flight in (group.get("flights") or [group]):
+                if flight.get("flight_number"):
+                    selected_numbers.add(flight["flight_number"])
         candidates = []
         split_candidates = []  # 去程、回程要分開兩個網站訂(例如去程大韓航空、回程德威航空這種跨航空公司的來回票)
         for option in booking_options:
@@ -288,6 +301,9 @@ def get_booking_redirect(origin_keyword, destination_keyword, departure_date, bo
                 continue
             booking_request = leg.get("booking_request")
             if not booking_request or not booking_request.get("url") or not booking_request.get("post_data"):
+                continue
+            # 這個連結賣的航班要涵蓋整趟(去程+回程的每一班)，只賣其中一段的連結不能當成「訂完整趟」
+            if selected_numbers and leg.get("marketed_as") and not selected_numbers <= set(leg["marketed_as"]):
                 continue
             candidates.append({
                 "book_with": leg.get("book_with") or "",

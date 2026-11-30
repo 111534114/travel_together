@@ -267,3 +267,19 @@
 }
 .nav-toggle-dot[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .side-badge { animation: none; } }
+
+/* 訪客側欄底部的「登入」「免費註冊」：兩顆都要一眼看到。登入是主題色粗框的按鈕，免費註冊是更醒目的實心按鈕加陰影 */
+.member-shell .side-link.side-login {
+    padding: 12px 14px; color: #37676D; background: #fff; border: 2px solid #4B838B; border-radius: 10px;
+    font-size: 16px; font-weight: 800;
+}
+.member-shell .side-link.side-login:hover { color: #fff; background: #4B838B; }
+.member-shell .side-link.side-register {
+    margin-top: 8px; padding: 13px 14px; color: #fff; background: linear-gradient(135deg, #4B838B, #2F6C75);
+    border: 2px solid #2F6C75; border-radius: 10px; font-size: 16px; font-weight: 800;
+    box-shadow: 0 6px 16px rgba(47, 108, 117, .38);
+}
+.member-shell .side-link.side-register:hover { color: #fff; background: #2F6C75; transform: translateY(-1px); }
+@media (max-width: 850px) {
+    .member-shell .side-link.side-login, .member-shell .side-link.side-register { padding: 9px 14px; font-size: 14px; }
+}

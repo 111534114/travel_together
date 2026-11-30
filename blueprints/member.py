@@ -2393,7 +2393,7 @@ def trip_detail(trip_id):
                           LEFT JOIN accommodations ac ON ac.accommodation_id=i.accommodation_id AND ac.deleted_at IS NULL
                           WHERE i.trip_id=%s ORDER BY i.itinerary_date,i.sort_order""", (trip_id,)); itinerary = cursor.fetchall()
         try:
-            _match_map_coords(cursor, itinerary, trip["city_id"])
+            _match_map_coords(cursor, itinerary, trip["city_id"], trip.get("city"))
         except Exception as error:  # 比對失敗只是地圖少幾個點，不影響行程頁
             print("行程地圖座標比對失敗：", error)
 
@@ -2751,7 +2751,7 @@ MAP_MATCH_TYPES = {"attraction", "restaurant", "accommodation", "shopping", "amu
 MAP_MATCH_SCORE = 0.85  # 名稱相似度要到這個值才當作同一個地方（和提案預審判斷重複用同一個門檻）
 
 
-def _match_map_coords(cursor, itinerary, city_id):
+def _match_map_coords(cursor, itinerary, city_id, city_name=None):
     """行程地圖用：沒有連到網站資料的項目（手動輸入、AI 加的），用名稱比對同城市網站收錄的景點／餐廳／住宿，
     對得到就借用那個地點的座標，讓每天的路線可以連起來。只影響地圖顯示，不會改動行程資料。"""
     missing = [it for it in itinerary if it.get("map_lat") is None and it.get("item_type") in MAP_MATCH_TYPES and it.get("title")]
@@ -2759,7 +2759,7 @@ def _match_map_coords(cursor, itinerary, city_id):
         return
     if not city_id:
         for it in missing:
-            _set_map_find(it)
+            _set_map_find(it, city_name)
         return
     catalog = []
     for table in ("attractions", "restaurants", "accommodations"):
@@ -2767,7 +2767,7 @@ def _match_map_coords(cursor, itinerary, city_id):
                            WHERE city_id=%s AND deleted_at IS NULL AND latitude IS NOT NULL AND longitude IS NOT NULL""", (city_id,))
         catalog += [(normalize_name(row["name"]), row) for row in cursor.fetchall() if row["name"]]
     for it in missing:
-        _set_map_find(it)
+        _set_map_find(it, city_name)
         title = normalize_name(it["title"])
         exact = next((row for name, row in catalog if name == title), None)
         best = exact or max(((similarity(it["title"], row["name"]), row) for _name, row in catalog),
@@ -2781,12 +2781,21 @@ def _match_map_coords(cursor, itinerary, city_id):
 _SPECIFIC_ADDRESS = re.compile(r"[0-9０-９]")
 
 
-def _set_map_find(it):
-    """網站資料對不到、但有具體地址（有門牌號碼等數字）的地點：交給地圖用 Google 地點搜尋找位置。
-    只寫「台北市」這種籠統地址的不找，避免對到一個不相干的地方。"""
+# 不是具體地點的名稱（例如「台北市區飯店」「抵達台北與集合」）：沒有具體地址時不拿去 Google 找，避免對到不相干的地方
+_GENERIC_TITLE = re.compile(r"市區|附近|周邊|一帶|當地|自由|集合|賦歸|抵達|出發|返回|回程|前往|移動|休息|待定|未定|退房|入住|^(飯店|酒店|旅館|民宿|餐廳|午餐|晚餐|早餐|景點)$")
+
+
+def _set_map_find(it, city_name=None):
+    """網站資料對不到的地點，交給地圖用 Google 地點搜尋找位置：
+    有具體地址（有門牌號碼等數字）就用「名稱＋地址」；沒有的話，名稱是具體地點（例如「陽明山」）就用「名稱＋行程城市」。"""
+    title = (it.get("title") or "").strip()
     address = (it.get("address") or "").strip()
-    if address and not address.startswith(("http://", "https://")) and _SPECIFIC_ADDRESS.search(address):
-        it["map_find"] = f"{it['title']} {address}"[:200]
+    if address.startswith(("http://", "https://")):
+        address = ""
+    if address and _SPECIFIC_ADDRESS.search(address):
+        it["map_find"] = f"{title} {address}"[:200]
+    elif title and not _GENERIC_TITLE.search(title) and (address or city_name):  # 至少要有一個地區，只拿名稱去找範圍太廣
+        it["map_find"] = f"{title} {address or city_name}"[:200]
 
 
 def _pref_plan_start(trip):

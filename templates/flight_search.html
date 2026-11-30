@@ -80,11 +80,13 @@
             </article>
           {% else %}
             <div class="empty empty-state">
-              <b class="empty-title">查無搜尋結果！</b>
-              <p>{{ origin or '任意出發地' }} → {{ destination or '任意目的地' }}{% if depart_date %}・{{ depart_date }}{% endif %}</p>
-              <p>請試著變更旅遊日期，或換一個出發地、目的地再搜尋一次。</p>
-              {% if not using_live_data %}<p class="empty-live-note"><b>即時報價暫時查不到</b>(可能是網路逾時或查詢額度用完)，這不代表沒有這條航線，目前只顯示站內收錄的固定班表。請稍後再試一次：<a href="{{ request.full_path }}">重新查詢</a></p>{% endif %}
-              <a class="empty-clear" href="{{ url_for('visitor_flight_search') }}">清除設定</a>
+              <b class="empty-title">{{ '暫時查不到即時報價' if not using_live_data else '查無搜尋結果' }}</b>
+              <p class="empty-route">{{ origin or '任意出發地' }} → {{ destination or '任意目的地' }}{% if depart_date %}・{{ depart_date }}{% endif %}</p>
+              <p class="empty-hint">{% if not using_live_data %}可能是網路逾時或查詢額度用完，不代表沒有這條航線。{% else %}請試著變更日期，或換一個出發地、目的地。{% endif %}</p>
+              <div class="empty-actions">
+                {% if not using_live_data %}<a class="empty-btn primary" href="{{ request.full_path }}">重新查詢</a>{% endif %}
+                <a class="empty-btn" href="{{ url_for('visitor_flight_search') }}">清除設定</a>
+              </div>
             </div>
           {% endfor %}
         </div>
@@ -123,7 +125,15 @@
               {% include 'partials/flight_detail.html' %}
             </article>
           {% else %}
-            <div class="empty">找不到符合「{{ destination or '任意出發地' }} → {{ origin or '任意目的地' }}」的回程班機，換個城市關鍵字試試，或<a href="{{ url_for('visitor_flight_search') }}" style="color: var(--purple); font-weight: 700;">清除條件看全部航點</a>。</div>
+            <div class="empty empty-state">
+              <b class="empty-title">{{ '暫時查不到即時報價' if not using_live_data else '找不到回程班機' }}</b>
+              <p class="empty-route">{{ destination or '任意出發地' }} → {{ origin or '任意目的地' }}{% if return_date %}・{{ return_date }}{% endif %}</p>
+              <p class="empty-hint">{% if not using_live_data %}可能是網路逾時或查詢額度用完，不代表沒有這個班次。{% else %}換個日期或城市試試。{% endif %}</p>
+              <div class="empty-actions">
+                {% if not using_live_data %}<a class="empty-btn primary" href="{{ request.full_path }}">重新查詢</a>{% endif %}
+                <a class="empty-btn" href="{{ url_for('visitor_flight_search') }}">清除設定</a>
+              </div>
+            </div>
           {% endfor %}
         </div>
       </div>

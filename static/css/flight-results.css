@@ -51,7 +51,6 @@ main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 32px 36px 70px 0
 .results-sidebar .price-slider { width: 100%; max-width: none; flex: none; }
 .results-sidebar .recommend-group { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid #e7f0f1; }
 @media (max-width: 950px) { .results-layout { grid-template-columns: 1fr; } .results-sidebar { position: static; } }
-.empty-state { padding: 44px 24px; } .empty-state .empty-title { display: block; margin-bottom: 10px; color: var(--ink); font-size: 24px; } .empty-state p { margin: 4px 0; } .empty-state .empty-clear { display: inline-block; margin-top: 18px; padding: 12px 34px; color: #fff; background: var(--purple); border-radius: 999px; font-weight: 700; }
 .more-flights { margin: 18px 0 4px; text-align: center; } .more-flights p { margin: 0; color: var(--muted); font-size: 14px; } .more-flights small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; } .more-flights-btn { display: inline-block; padding: 12px 34px; color: var(--purple); background: #fff; border: 1.5px solid var(--purple); border-radius: 999px; font-weight: 700; } .more-flights-btn:hover { color: #fff; background: var(--purple); }
 .transfer-note { margin: 0 0 14px; padding: 12px 16px; color: #7A4B00; background: #FFF4DC; border: 1px solid #F0D9A5; border-radius: 10px; font-size: 14px; line-height: 1.6; }
 .section-header { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
@@ -108,5 +107,15 @@ main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 32px 36px 70px 0
 .step-badge { padding: 3px 11px; color: #fff; background: var(--purple); border-radius: 999px; font-size: 12px; font-weight: 700; }
 .step-banner p { margin: 0; color: var(--muted); font-size: 14px; }
 
-.empty-live-note { margin: 10px auto 0; max-width: 520px; padding: 10px 14px; color: #8a6d1a; background: #FFF6DD; border-radius: 8px; font-size: 14px; line-height: 1.7; }
-.empty-live-note a { color: #4B838B; font-weight: 700; }
+
+/* 查無結果：簡潔的置中卡片，去程、回程兩邊長一樣 */
+.empty-state { padding: 34px 20px; }
+.empty-state .empty-title { display: block; margin-bottom: 8px; color: var(--ink); font-size: 19px; font-weight: 800; }
+.empty-state p { margin: 3px 0; }
+.empty-state .empty-route { color: var(--ink); font-size: 14px; font-weight: 600; }
+.empty-state .empty-hint { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+.empty-btn { padding: 8px 20px; color: var(--purple); background: #fff; border: 1.5px solid var(--purple); border-radius: 8px; font-size: 14px; font-weight: 700; text-decoration: none; }
+.empty-btn:hover { background: var(--purple-soft); }
+.empty-btn.primary { color: #fff; background: var(--purple); }
+.empty-btn.primary:hover { background: #37676D; }

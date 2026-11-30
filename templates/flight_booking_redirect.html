@@ -19,6 +19,7 @@
     p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
     .error p { color: #B4453A; }
     .leg-button { display: block; width: 100%; margin-top: 12px; padding: 13px 16px; color: #fff; background: var(--purple); border: 0; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .leg-both { padding: 16px; font-size: 17px; }
     .leg-button:hover { background: #37676D; }
     .back-link { display: inline-block; margin-top: 18px; color: var(--purple); font-weight: 600; font-size: 14px; text-decoration: none; }
   </style>
@@ -58,11 +59,7 @@
         }
       }
 
-      // 結果頁在使用者按「選擇」的當下就先開好一個空白分頁(名字叫 bk-ret，瀏覽器不會擋)；
-      // 查完發現要分兩個網站訂的話，去程在這個分頁開、回程送到那個預先開好的分頁，兩個頁面一次跳轉。
-      function closePrewindow() {
-        try { var w = window.open('', 'bk-ret'); if (w && w.document && w.document.title === 'bk-ret') w.close(); } catch (e) {}
-      }
+      // 去程、回程要在兩個不同的網站訂：不自動跳轉，讓旅客自己按兩顆按鈕各開一個分頁(自己按的按鈕瀏覽器才不會擋)
       function submitTo(leg, target) {
         var form = document.createElement('form');
         form.method = 'post'; form.action = leg.url; form.target = target; form.style.display = 'none';
@@ -70,22 +67,23 @@
         input.type = 'hidden'; input.name = leg.field_name; input.value = leg.field_value;
         form.appendChild(input); document.body.appendChild(form); form.submit();
       }
-      function openSplit(data) {
-        var pre = null;
-        try { pre = window.open('', 'bk-ret'); } catch (e) {}
-        var preReady = pre && !pre.closed && pre.document && pre.document.title === 'bk-ret';
-        if (!preReady) { showSplit(data); return; }  // 沒有預先開好的分頁(或被關掉)就退回兩顆按鈕
-        document.getElementById('statusText').textContent = '去程和回程分兩個網站訂，正在同時開啟兩個訂票頁⋯⋯';
-        submitTo(data.legs[1], 'bk-ret');
-        setTimeout(function () { submitTo(data.legs[0], '_self'); }, 300);
-      }
-
-      // 去程、回程要在兩個不同的網站訂：不自動跳轉，讓旅客自己按兩顆按鈕各開一個分頁(自己按的按鈕瀏覽器才不會擋)
       function showSplit(data) {
         document.getElementById('spinner').style.display = 'none';
         document.getElementById('statusTitle').textContent = '這趟來回要分兩個網站訂';
-        document.getElementById('statusText').textContent = '去程和回程是不同航空公司，最便宜的訂法是各自在不同網站購買。請依序按下面兩個按鈕，各開一個訂票頁。';
+        document.getElementById('statusText').textContent = '去程和回程是不同航空公司，最便宜的訂法是各自在不同網站購買。按下面的大按鈕，會一次打開兩個訂票頁。';
         var box = document.getElementById('statusBox');
+        // 瀏覽器一次點擊只允許開一個新分頁，所以：去程開新分頁、回程就換掉這個載入頁，一次點擊同時跳轉兩個頁面
+        var both = document.createElement('button');
+        both.type = 'button'; both.className = 'leg-button leg-both';
+        both.textContent = '同時開啟去程與回程訂票頁 →';
+        both.addEventListener('click', function () {
+          submitTo(data.legs[0], '_blank');
+          setTimeout(function () { submitTo(data.legs[1], '_self'); }, 150);
+        });
+        box.appendChild(both);
+        var or = document.createElement('p');
+        or.style.marginTop = '14px'; or.textContent = '或是分別開啟：';
+        box.appendChild(or);
         data.legs.forEach(function (leg) {
           var form = document.createElement('form');
           form.method = 'post'; form.action = leg.url; form.target = '_blank';
@@ -117,8 +115,7 @@
             showError('可能是這班飛機已經停止開放訂位，或是暫時查詢失敗，可以改用下面的連結查詢。', true);
             return;
           }
-          if (data.split) { openSplit(data); return; }
-          closePrewindow();
+          if (data.split) { showSplit(data); return; }
           var form = document.getElementById('redirectForm');
           form.action = data.url;
           var input = document.createElement('input');

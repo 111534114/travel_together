@@ -44,3 +44,6 @@
 
 /* 右下角鈴鐺裡：通知是哪一趟旅程的 */
 .member-notification-trip { display: inline-block; margin-bottom: 6px; padding: 2px 8px; color: var(--ocean-primary-dark, #0B5C63); background: #E0F2F4; border-radius: 999px; font-size: 12px; font-weight: 700; }
+
+/* 關閉鈕看起來維持 20px，但手指可點的範圍放大到 40px */
+.member-notification-hide::after { content: ""; position: absolute; inset: -10px; }

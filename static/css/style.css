@@ -1794,6 +1794,7 @@ body {
 .card-content footer {
     display: flex;
     justify-content: space-between;
+    gap: 12px;
     margin-top: 18px;
     padding-top: 14px;
     color: #777084;
@@ -2185,6 +2186,9 @@ body {
     inset: 0;
     display: grid;
     place-items: center;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;  /* 不要套到 .card-art span 的白色膠囊標籤樣式 */
     color: #ffffff;
     font-size: 34px;
     font-weight: 700;
@@ -3606,7 +3610,14 @@ body {
     .trip-grid,
     .profile-grid,
     .trip-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);  /* 用 minmax(0,…) 而不是 1fr：避免裡面較寬的內容把整欄撐出螢幕 */
+    }
+
+    .trip-layout > *,
+    .itinerary-list-col,
+    .itinerary-map-col {
+        min-width: 0;
+        max-width: 100%;
     }
 
     .stats-grid {
@@ -3983,6 +3994,7 @@ body {
 .form-actions {
     margin-top: 10px;
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
 }
 
@@ -4038,6 +4050,7 @@ body {
 
 .pagination {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     justify-content: center;
     margin-top: 18px;
@@ -4168,7 +4181,7 @@ body {
     .admin-layout:has(.friend-group-admin-page) .admin-sidebar { position: static; width: 100%; height: auto; min-height: 0; padding: 10px 16px; }
     .admin-layout:has(.friend-group-admin-page) .admin-logo { display: none; }
     .admin-layout:has(.friend-group-admin-page) .admin-sidebar-mascots { display: none; }
-    .admin-layout:has(.friend-group-admin-page) .admin-menu { flex-direction: row; flex: 0 0 auto; gap: 6px; margin: 0; overflow-x: auto; }
+    .admin-layout:has(.friend-group-admin-page) .admin-menu { flex-direction: row; flex: 1 1 100%; min-width: 0; gap: 6px; margin: 0; overflow-x: auto; }
     .admin-layout:has(.friend-group-admin-page) .admin-menu::before { display: none; }
     .admin-layout:has(.friend-group-admin-page) .admin-menu a { flex: 0 0 auto; min-height: 38px; padding: 7px 12px; white-space: nowrap; }
     .admin-layout:has(.friend-group-admin-page) .admin-menu a:last-child { margin-top: 0; border-top: 0; }
@@ -4230,7 +4243,7 @@ body {
     .admin-layout:has(.event-participants-page) .admin-topbar .back-button { align-self: flex-start; }
     .admin-layout:has(.event-participants-page) .admin-sidebar { position: static; width: 100%; height: auto; min-height: 0; padding: 10px 16px; }
     .admin-layout:has(.event-participants-page) .admin-logo, .admin-layout:has(.event-participants-page) .admin-sidebar-mascots { display: none; }
-    .admin-layout:has(.event-participants-page) .admin-menu { flex-direction: row; flex: 0 0 auto; gap: 6px; margin: 0; overflow-x: auto; }
+    .admin-layout:has(.event-participants-page) .admin-menu { flex-direction: row; flex: 1 1 100%; min-width: 0; gap: 6px; margin: 0; overflow-x: auto; }
     .admin-layout:has(.event-participants-page) .admin-menu::before { display: none; }
     .admin-layout:has(.event-participants-page) .admin-menu a { flex: 0 0 auto; min-height: 38px; padding: 7px 12px; white-space: nowrap; }
     .admin-layout:has(.event-participants-page) .admin-menu a:last-child { margin-top: 0; border-top: 0; }
@@ -5123,7 +5136,7 @@ html { scroll-behavior: smooth; }
 .issue-description-label { display: grid; gap: 8px; font-weight: 600; }
 .issue-description-label textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px solid #C5D1D3; border-radius: 6px; font: inherit; resize: vertical; }
 .issue-submit { width: 100%; margin-top: 18px; padding: 12px; color: #fff; background: #538389; border: 0; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 700; }
-.admin-account-form{display:grid;gap:14px}.admin-account-form label{display:grid;gap:6px}.admin-account-form input{padding:10px;border:1px solid #d2e0e2;border-radius:8px}.admin-permission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.admin-form-actions,.admin-heading-actions,.admin-user-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.admin-permission-matrix td,.admin-permission-matrix th{text-align:center}.admin-permission-choice{display:grid;place-items:center}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.admin-account-form{display:grid;gap:14px}.admin-account-form label{display:grid;gap:6px}.admin-account-form input{padding:10px;border:1px solid #d2e0e2;border-radius:8px}.admin-permission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.admin-form-actions,.admin-heading-actions,.admin-user-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.admin-permission-matrix td,.admin-permission-matrix th{text-align:center}.admin-permission-choice{position:relative;display:grid;place-items:center}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .trip-review-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:24px; align-items:start; }
 .trip-review-main,.trip-review-side { min-width:0; }
 .trip-review-cover { display:block; width:min(100%,680px); max-height:360px; object-fit:cover; margin:18px 0; }
@@ -5320,6 +5333,7 @@ html { scroll-behavior: smooth; }
 .side-tab { flex: 1; padding: 8px 10px; color: #426064; font: inherit; font-size: 14px; font-weight: 700; background: transparent; border: 0; border-radius: 9px; cursor: pointer; }
 .side-tab.is-active { color: #0f7c8c; background: #fff; box-shadow: 0 2px 8px rgba(35, 55, 58, .1); }
 .side-pane[hidden] { display: none; }
+@media (max-width: 560px) { .side-tab { padding: 8px 4px; font-size: 13px; white-space: nowrap; } }  /* 手機上三個分頁文字不要斷成兩行 */
 
 /* ---------- 行程助理聊天框 ---------- */
 .trip-assistant { display: flex; flex-direction: column; height: 560px; overflow: hidden; background: #fff; border: 1px solid var(--line, #E1EBEC); border-radius: 12px; }
@@ -5828,3 +5842,128 @@ body.itinerary-saving { cursor: progress; }
     .ledger-amount { grid-template-columns: 110px minmax(0, 1fr); }
     .ledger-two { grid-template-columns: 1fr; }
 }
+
+/* 探索景點／餐廳／住宿卡片：價格固定一行，地址自己換行（手機上價格不會被擠成直排） */
+.card-content footer > span { flex: 1 1 auto; min-width: 0; }
+.card-content footer > strong { flex-shrink: 0; white-space: nowrap; }
+
+
+/* 每日行程右側「✨ 偏好行程」分頁：依旅伴偏好推薦的行程（不用 AI，直接用網站的景點與餐廳） */
+/* 右側分頁：不管幾個都排成一排、平均分配寬度；欄位窄時（例如旁邊旅伴欄展開）改成圖示在上、文字在下 */
+.itinerary-map-col { container-type: inline-size; container-name: side-col; }
+.side-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.side-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.side-tab-icon { font-size: 15px; line-height: 1; }
+.side-tab-label { overflow: hidden; text-overflow: ellipsis; }
+@container side-col (max-width: 480px) {
+    .side-tab { flex-direction: column; gap: 3px; padding: 7px 2px 6px; font-size: 12.5px; }
+    .side-tab-icon { font-size: 17px; }
+}
+.pref-plan-card { padding: 16px; background: #fff; border: 1px solid #E1EBEC; border-radius: 12px; }
+.pref-plan-head h3 { margin: 0 0 6px; font-size: 17px; }
+.pref-plan-head .muted { margin: 0; font-size: 13px; line-height: 1.6; }
+.pref-plan-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.pref-plan-tags span { padding: 3px 10px; color: #0f6f7c; background: #E6F4F6; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.pref-plan-tags span.is-avoid { color: #9A4A1C; background: #FFF1E6; }
+.pref-plan-day { margin-top: 14px; padding-top: 14px; border-top: 1px dashed #D6E4E6; }
+.pref-plan-day-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.pref-plan-day-head h4 { margin: 0; color: #0f7c8c; font-size: 15px; }
+.pref-plan-day-head h4 span { margin-left: 4px; color: #708284; font-size: 13px; font-weight: 600; }
+.pref-plan-day-head { flex-wrap: wrap; }
+.pref-plan-day-head h4 { flex: 1 1 100%; }
+.pref-plan-target { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: #426064; font-size: 13px; font-weight: 700; }
+.pref-plan-target select { min-height: 34px; padding: 4px 28px 4px 10px; color: #0f6f7c; background-color: #F2F8F9; border: 1px solid #C5D9DC; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer; }
+.pref-plan-target select:hover { border-color: #9FCBD1; }
+.pref-plan-date { color: #708284; font-size: 13px; font-weight: 600; }
+.pref-plan-day ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pref-plan-form { margin: 0; }
+.pref-plan-item { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px; border: 2px solid transparent; border-radius: 10px; }
+.pref-plan-item:has(input) { grid-template-columns: 20px 40px 44px minmax(0, 1fr); gap: 8px; cursor: pointer; transition: background .15s, border-color .15s; }
+.pref-plan-item input { width: 18px; height: 18px; margin: 0; accent-color: #0f7c8c; cursor: pointer; }
+.pref-plan-item:has(input):hover { background: #F2F8F9; }
+.pref-plan-item.is-picked { background: #E6F4F6; border-color: #9FCBD1; }
+.pref-plan-item.kind-restaurant.is-picked { background: #F6EFDF; border-color: #E5CF9E; }
+.pref-plan-apply-all:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.pref-plan-item.kind-restaurant { background: #FBF8F2; }
+.pref-plan-time { color: #426064; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pref-plan-thumb { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; background: #E6F4F6; border-radius: 10px; font-size: 20px; }
+.pref-plan-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pref-plan-text { min-width: 0; }
+.pref-plan-text b { display: block; overflow: hidden; color: #23373A; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.pref-plan-text small { display: block; color: #708284; font-size: 12px; }
+.pref-plan-text em { display: block; color: #0f7c8c; font-size: 12px; font-style: normal; }
+.pref-plan-apply-all { width: 100%; margin-top: 16px; }
+.pref-plan-submit { margin-top: 4px; }
+.pref-plan-note { margin: 14px 0 0; font-size: 13px; }
+.pref-plan-card > .member-btn { margin-top: 10px; }
+
+/* 行程頁右側欄（旅伴、旅程狀態）：可以往右收起來，讓左邊行程內容更寬。
+   只有大螢幕（右側欄並排在旁邊）才有收合功能；較窄的螢幕右側欄本來就排在下面 */
+.trip-side-collapse, .trip-side-reopen { display: none; }
+@media (min-width: 1440px) {
+    .trip-side-collapse { display: inline-flex; align-items: center; gap: 6px; justify-self: end; margin: 0 0 10px auto; padding: 6px 12px; color: #426064; font: inherit; font-size: 13px; font-weight: 700; background: #fff; border: 1px solid #D6E4E6; border-radius: 999px; cursor: pointer; }
+    .trip-side-collapse span { font-size: 16px; line-height: 1; }
+    .trip-side-collapse:hover { color: #0f7c8c; border-color: #9FCBD1; }
+    .trip-side { display: flex; flex-direction: column; }
+    .trip-layout.is-side-collapsed { grid-template-columns: minmax(0, 1fr) 72px; }  /* 收起來後右邊留一條窄欄放「旅伴」把手 */
+    .trip-layout.is-side-collapsed .trip-side { display: none; }
+    .trip-layout.is-side-collapsed .trip-side-reopen {
+        position: sticky; top: calc(var(--trip-nav-top, 88px) + 12px); align-self: start;
+        display: flex; flex-direction: column; align-items: center; gap: 6px; width: 72px; padding: 14px 6px;
+        color: #23373A; font: inherit; background: #fff; border: 1px solid #E1EBEC; border-radius: 16px;
+        box-shadow: 0 6px 18px rgba(37, 64, 68, .08); cursor: pointer; transition: transform .2s, box-shadow .2s, border-color .2s;
+    }
+    .trip-layout.is-side-collapsed .trip-side-reopen:hover { transform: translateY(-2px); border-color: #9FCBD1; box-shadow: 0 10px 24px rgba(37, 64, 68, .14); }
+    .trip-layout.is-side-collapsed .trip-side-reopen:focus-visible { outline: 2px solid #0f7c8c; outline-offset: 2px; }
+    .reopen-chevron { display: grid; place-items: center; width: 24px; height: 24px; color: #0f7c8c; background: #E6F4F6; border-radius: 50%; }
+    .reopen-chevron::before { content: ""; width: 7px; height: 7px; margin-left: 3px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+    .reopen-avatars { display: flex; flex-direction: column; align-items: center; }
+    .reopen-avatars .trip-member-avatar { flex: none; width: 32px; height: 32px; font-size: 13px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(35, 55, 58, .15); }
+    .reopen-avatars .trip-member-avatar + .trip-member-avatar { margin-top: -5px; }
+    .trip-side-reopen b { font-size: 13px; line-height: 1.2; }
+    .trip-side-reopen small { color: #708284; font-size: 12px; line-height: 1; }
+
+}
+
+/* ===== 每日行程右側欄（行程助理／地圖／偏好行程／熱門景點）：捲動時好用 =====
+   右側欄黏在上方分頁列正下方（不會被分頁列蓋住），高度不超過畫面；內容比較長時在欄內自己捲動，
+   左邊的每日行程照常捲。只在兩欄並排的寬度（1100px 以上）生效，較窄時右側欄本來就排在下面。 */
+@media (min-width: 1100px) {
+    .itinerary-map-col {
+        position: sticky; top: calc(var(--trip-section-nav-h, 58px) + 14px);
+        display: flex; flex-direction: column;
+        max-height: calc(100vh - var(--trip-section-nav-h, 58px) - 28px);
+    }
+    .itinerary-map-col > .side-tabs { flex: none; }
+    .itinerary-map-col > .side-pane:not([hidden]) {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+        scrollbar-width: thin; scrollbar-color: #C5D9DC transparent; border-radius: 12px;
+    }
+    /* 行程助理：聊天框撐滿可用高度，輸入框一直看得到 */
+    .itinerary-map-col > .side-pane[data-side-pane="assistant"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+    .itinerary-map-col > .side-pane[data-side-pane="assistant"] .trip-assistant { flex: 1 1 auto; height: auto; min-height: 0; }
+    /* 地圖：撐滿可用高度 */
+    .itinerary-map-col > .side-pane[data-side-pane="map"]:not([hidden]):has(#itineraryMap) { display: flex; flex-direction: column; overflow: hidden; height: calc(100vh - var(--trip-section-nav-h, 58px) - 28px - 54px); }  /* 54px＝分頁按鈕列 */
+    .itinerary-map-col > .side-pane[data-side-pane="map"] #itineraryMap { flex: 1 1 auto; height: auto; min-height: 280px; }
+    /* 熱門景點：清單交給整欄捲，不要再多一層捲軸 */
+    .itinerary-map-col .side-pane-places .attraction-pick-list { max-height: none; overflow: visible; }
+    /* 偏好行程：「全部加入每日行程」固定在欄位底部，隨時按得到 */
+    .side-pane-prefplan .pref-plan-submit { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px 16px; background: linear-gradient(rgba(255,255,255,0), #fff 28%); }
+    .side-pane-prefplan .pref-plan-submit .pref-plan-apply-all { margin-top: 0; box-shadow: 0 6px 16px rgba(15, 124, 140, .22); }
+    /* 收合右側欄後的「旅伴」把手，也對齊分頁列下方 */
+    .trip-layout.is-side-collapsed .trip-side-reopen { top: calc(var(--trip-section-nav-h, 58px) + 14px); }
+}
+
+/* 行程地圖右上角：日期與路線顏色對照，每一天都可以點，只看那一天 */
+.itinerary-map-legend { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; padding: 6px; color: #23373A; background: rgba(255, 255, 255, .96); border-radius: 12px; box-shadow: 0 4px 14px rgba(35, 55, 58, .18); font: 700 12px/1.3 inherit; }
+.itinerary-map-legend button { display: flex; align-items: center; gap: 6px; padding: 5px 8px; color: inherit; font: inherit; white-space: nowrap; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.itinerary-map-legend button:hover { background: #F2F8F9; }
+.itinerary-map-legend button.is-active { color: #0f6f7c; background: #E6F4F6; border-color: #9FCBD1; }
+.itinerary-map-legend button:focus-visible { outline: 2px solid #0f7c8c; outline-offset: 1px; }
+.itinerary-map-legend i { flex: none; width: 14px; height: 4px; border-radius: 2px; }
+.itinerary-map-legend i.is-all { height: 10px; background: conic-gradient(#2a78d6 0 25%, #eb6834 0 50%, #1baf7a 0 75%, #eda100 0); border-radius: 50%; width: 10px; margin: 0 2px; }
+.itinerary-map-legend em { margin-left: auto; padding-left: 10px; color: #708284; font-style: normal; font-weight: 600; }
+.itinerary-map-legend .is-link { display: flex; align-items: center; gap: 6px; padding: 4px 8px 2px; color: #708284; font-weight: 600; }
+.itinerary-map-legend .is-link[hidden] { display: none; }
+.itinerary-map-legend .is-link i { height: 0; border-top: 2px dashed #8FA3A6; border-radius: 0; }
+.itinerary-map-legend.is-google { margin: 10px; font-family: inherit; }  /* Google 地圖右上角的對照表 */

@@ -215,6 +215,43 @@ class RouteTests(unittest.TestCase):
         response = self.call("/member/trips/13/assistant/ask", None, body={"message": "hi"})
         self.assertEqual(response.status_code, 403)
 
+class ApplyClaimGuardTests(unittest.TestCase):
+    """AI 說「按套用就會改」卻沒列出改動時：先請它重做一次；還是沒有就改成誠實的回答，不讓畫面出現沒有按鈕的「套用」。"""
+    ITEMS = [item(1, day="2026-11-12", start=timedelta(hours=9, minutes=30), title="同心池"),
+             item(2, day="2026-11-12", start=timedelta(hours=11), title="圓覺瀑布")]
+
+    def ask(self, answers):
+        calls = []
+        def fake_agent(system, prompt, tools, **kwargs):
+            calls.append(prompt)
+            return answers[len(calls) - 1], []
+        with patch("trip_assistant.load_items", return_value=self.ITEMS),                 patch("trip_assistant._recent_history", return_value=""),                 patch("trip_assistant._trip_context", return_value="(行程)"),                 patch("trip_assistant.run_agent", side_effect=fake_agent):
+            result = trip_assistant.ask(FakeCursor(), TRIP, 1, "12/01 第三到第五站太遠，幫我排好一點")
+        return result, calls
+
+    def test_retry_when_reply_promises_apply_without_changes(self):
+        swap = [{"action": "update", "itinerary_id": 2, "start_time": "09:30", "reason": "比較近"},
+                {"action": "update", "itinerary_id": 1, "start_time": "11:00", "reason": "比較近"}]
+        result, calls = self.ask([{"reply": "我建議先去圓覺瀑布，按「套用」就會改！", "changes": []},
+                                  {"reply": "我建議先去圓覺瀑布，看看下面的清單，按「套用」就會改。", "changes": swap}])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("changes 是空的", calls[1])
+        self.assertEqual([c["itinerary_id"] for c in result["changes"]], [2, 1])
+
+    def test_honest_reply_when_still_no_changes(self):
+        result, calls = self.ask([{"reply": "按「套用」就會改！", "changes": []},
+                                  {"reply": "我已經幫你排好了，按套用吧", "changes": []}])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["changes"], [])
+        self.assertNotIn("按「套用」就會改", result["reply"])
+        self.assertIn("沒有整理出可以直接套用的改動", result["reply"])
+
+    def test_plain_question_is_not_retried(self):
+        result, calls = self.ask([{"reply": "明天台北晴天，記得帶水。", "changes": []}])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["reply"], "明天台北晴天，記得帶水。")
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,9 +65,13 @@
     </div>
     <div class="ranking-dialog-body">
         <section class="ranking-dialog-filters" aria-label="景點排行篩選">
+            <div class="attraction-filter-group" aria-label="選擇大洲"><span>大洲</span>
+                <button type="button" class="attraction-filter-button is-active" data-ranking-continent="" aria-pressed="true">全部</button>
+                {% for continent in world_continents %}<button type="button" class="attraction-filter-button" data-ranking-continent="{{ continent }}" aria-pressed="false">{{ continent }}</button>{% endfor %}
+            </div>
             <div class="attraction-filter-group" aria-label="選擇國家"><span>國家</span>
-                <button type="button" class="attraction-filter-button is-active" data-ranking-country="" aria-pressed="true">全部</button>
-                {% for country in countries %}<button type="button" class="attraction-filter-button" data-ranking-country="{{ country.country_id }}" data-taiwan="{{ 'true' if country.name in ['台灣', '臺灣', 'Taiwan'] else 'false' }}" aria-pressed="false">{{ country.name }}</button>{% endfor %}
+                <button type="button" class="attraction-filter-button is-active" data-ranking-country="" data-continent-of="" aria-pressed="true">全部</button>
+                {% for country in countries %}<button type="button" class="attraction-filter-button" data-ranking-country="{{ country.country_id }}" data-continent-of="{{ country.continent }}" data-taiwan="{{ 'true' if country.name in ['台灣', '臺灣', 'Taiwan'] else 'false' }}" aria-pressed="false">{{ country.name }}</button>{% endfor %}
             </div>
             <div class="attraction-filter-group" data-ranking-county-group aria-label="選擇臺灣縣市" hidden><span>臺灣縣市</span>
                 <button type="button" class="attraction-filter-button is-active" data-ranking-county="" aria-pressed="true">全部縣市</button>
@@ -146,7 +150,14 @@
     const rankingStatus = rankingDialog.querySelector('[data-ranking-status]');
     const rankingTitle = rankingDialog.querySelector('[data-ranking-title]');
     const countyGroup = rankingDialog.querySelector('[data-ranking-county-group]');
-    let rankingCountry = '', rankingCounty = '', rankingMetric = 'itineraries', rankingRequest = 0;
+    const rankingCountryButtons = rankingDialog.querySelectorAll('[data-ranking-country]');
+    let rankingCountry = '', rankingCounty = '', rankingContinent = '', rankingMetric = 'itineraries', rankingRequest = 0;
+
+    function applyRankingContinentFilter() {
+        rankingCountryButtons.forEach(button => {
+            button.hidden = rankingContinent !== '' && button.dataset.continentOf !== '' && button.dataset.continentOf !== rankingContinent;
+        });
+    }
 
     function selectRankingButton(buttons, selected) {
         buttons.forEach(button => {
@@ -204,6 +215,17 @@
     rankingDialog.addEventListener('click', function (event) {
         if (event.target === rankingDialog) rankingDialog.close();
     });
+    rankingDialog.querySelectorAll('[data-ranking-continent]').forEach(button => button.addEventListener('click', () => {
+        rankingContinent = button.dataset.rankingContinent;
+        selectRankingButton(rankingDialog.querySelectorAll('[data-ranking-continent]'), button);
+        applyRankingContinentFilter();
+        rankingCountry = '';
+        rankingCounty = '';
+        selectRankingButton(rankingCountryButtons, rankingDialog.querySelector('[data-ranking-country=""]'));
+        selectRankingButton(rankingDialog.querySelectorAll('[data-ranking-county]'), rankingDialog.querySelector('[data-ranking-county=""]'));
+        countyGroup.hidden = true;
+        loadRanking();
+    }));
     rankingDialog.querySelectorAll('[data-ranking-country]').forEach(button => button.addEventListener('click', () => {
         rankingCountry = button.dataset.rankingCountry;
         rankingCounty = '';

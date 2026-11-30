@@ -23,9 +23,17 @@
     <form id="bulkImportCitiesForm" method="POST" action="{{ url_for('locations.bulk_import_preset_cities') }}"
           onsubmit="return confirm('將會依序幫勾選的國家匯入城市清單(已經有的城市不會重複新增)，一次最多處理 15 個國家，確定要匯入嗎？');"></form>
 
+    <p class="location-step-label">先選大洲，底下只會顯示該大洲的國家</p>
+    <div class="location-picker-row" id="countryTableContinentPicker">
+        <button type="button" class="small-button country-table-continent-btn is-picked" data-continent="" style="color:#fff;">全部</button>
+        {% for continent in world_continents %}
+        <button type="button" class="small-button country-table-continent-btn" data-continent="{{ continent }}" style="color:#fff;">{{ continent }}</button>
+        {% endfor %}
+    </div>
+
     <div class="filter-form" style="margin-bottom:10px; justify-content:space-between;">
         <label style="display:flex; align-items:center; gap:6px;">
-            <input type="checkbox" id="selectAllCountries"> 全選 / 取消全選
+            <input type="checkbox" id="selectAllCountries"> 全選 / 取消全選（只會選到目前顯示出來的國家）
         </label>
         <button type="submit" form="bulkImportCitiesForm" class="small-button">⚡ 匯入勾選國家的城市（一次最多15個）</button>
     </div>
@@ -42,7 +50,7 @@
             </thead>
             <tbody>
             {% for country in countries %}
-            <tr>
+            <tr data-continent="{{ country.continent }}">
                 <td><input type="checkbox" name="country_ids" value="{{ country.country_id }}" form="bulkImportCitiesForm" class="country-select-box"></td>
                 <td>
                     <form method="POST" action="{{ url_for('locations.edit_country', country_id=country.country_id) }}" class="inline-form">
@@ -78,8 +86,25 @@
     <script>
         document.getElementById('selectAllCountries').addEventListener('change', function () {
             var checked = this.checked;
-            document.querySelectorAll('.country-select-box').forEach(function (box) { box.checked = checked; });
+            // 只勾目前有顯示出來的那些列(被大洲篩選隱藏的列不要動到)，避免不小心選到看不見的國家
+            document.querySelectorAll('#countries-section .admin-table tbody tr:not([hidden]) .country-select-box').forEach(function (box) { box.checked = checked; });
         });
+
+        // 國家列表：先選大洲，表格只留下該大洲的國家列
+        (function () {
+            var continentBtns = document.querySelectorAll('.country-table-continent-btn');
+            var rows = document.querySelectorAll('#countries-section .admin-table tbody tr[data-continent]');
+            continentBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    continentBtns.forEach(function (b) { b.classList.remove('is-picked'); });
+                    btn.classList.add('is-picked');
+                    var continent = btn.dataset.continent;
+                    rows.forEach(function (row) {
+                        row.hidden = !!continent && row.dataset.continent !== continent;
+                    });
+                });
+            });
+        })();
     </script>
 
     <p style="margin-top:14px;"><a href="#jump-top" class="small-button" style="color:#fff;">↑ 回到最上面</a></p>
@@ -117,7 +142,7 @@
         <p class="location-step-label">2️⃣ 再選國家</p>
         <div class="location-picker-row" id="countryPicker">
             {% for group in location_groups %}
-            <button type="button" class="small-button location-country-btn" data-continent="{{ group.continent }}" data-country-id="{{ group.country.country_id }}" style="color:#fff;" hidden>{{ group.country.name }}<small>（{{ group.country.city_count }}）</small></button>
+            <button type="button" class="small-button location-country-btn" data-continent="{{ group.country.continent }}" data-country-id="{{ group.country.country_id }}" style="color:#fff;" hidden>{{ group.country.name }}<small>（{{ group.country.city_count }}）</small></button>
             {% endfor %}
         </div>
     </div>

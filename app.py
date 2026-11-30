@@ -29,7 +29,7 @@ import pending_actions  # 訪客按的收藏／加入行程／上傳照片：登
 from blueprints.attractions import attractions_bp  # 匯入景點管理的藍圖(Blueprint)
 from blueprints.restaurants import restaurants_bp  # 匯入餐廳管理的藍圖
 from blueprints.accommodations import accommodations_bp  # 匯入住宿管理的藍圖
-from blueprints.locations import locations_bp  # 匯入國家/城市管理的藍圖
+from blueprints.locations import locations_bp, COUNTRY_CONTINENT, WORLD_CONTINENTS  # 匯入國家/城市管理的藍圖，以及國家 -> 大洲對照表
 from blueprints.categories import categories_bp  # 匯入分類管理的藍圖
 from blueprints.proposals import proposals_bp  # 匯入會員提案審核的藍圖
 from blueprints.ai_data import ai_data_bp  # 匯入 AI 使用資料維護的藍圖
@@ -48,7 +48,7 @@ from blueprints.trip_assistant import trip_assistant_bp  # 匯入行程助理(�
 from blueprints.home_banners import fetch_active_banners, home_banners_bp  # 匯入首頁輪播圖(跑馬燈)後台與首頁查詢
 from activity_log import ACTION_LABELS, log_action
 from mailer import send_password_reset_email  # 匯入忘記密碼重設信的寄送函式
-from utils import google_maps_url, google_maps_embed_url, format_hm, friend_group_feature_enabled, get_cities  # 匯入組 Google 地圖連結/嵌入縮圖地圖、格式化 TIME 欄位、查交友揪團總開關的共用函式，註冊成樣板全域函式讓所有頁面都能直接呼叫
+from utils import google_maps_url, google_maps_embed_url, format_hm, friend_group_feature_enabled, get_cities, normalize_place_name  # 匯入組 Google 地圖連結/嵌入縮圖地圖、格式化 TIME 欄位、查交友揪團總開關的共用函式，註冊成樣板全域函式讓所有頁面都能直接呼叫
 import weather  # 匯入中央氣象署天氣預報模組(訪客頁面「目的地天氣」功能用)
 import amadeus_client  # 匯入 Amadeus 機票比價 API 模組(機票搜尋的真實即時報價，備用資料來源)
 import serpapi_flights  # 匯入 SerpApi 的 Google Flights 模組(機票搜尋的真實即時報價，優先資料來源)
@@ -3542,6 +3542,8 @@ def admin_statistics():
             attraction_totals.update(cursor.fetchone())
             cursor.execute("SELECT country_id, name FROM countries ORDER BY name")
             countries = cursor.fetchall()
+            for country in countries:  # 幫每個國家標上所屬大洲，篩選列的「先選大洲再選國家」要用
+                country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
             top_attractions = fetch_attraction_rankings(
                 cursor, limit=5, sort_by="favorites", favorites_only=True)
         finally:
@@ -3551,6 +3553,7 @@ def admin_statistics():
     return render_template("admin_statistics.html", totals=totals,
                            trip_statuses=trip_statuses, issue_statuses=issue_statuses,
                            countries=countries, taiwan_counties=TAIWAN_COUNTIES,
+                           world_continents=WORLD_CONTINENTS,
                            attraction_totals=attraction_totals, top_attractions=top_attractions,
                            attraction_chart_max=max(attraction_chart_max, 1))
 

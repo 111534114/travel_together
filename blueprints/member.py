@@ -21,7 +21,8 @@ from nearby_attractions import find_nearby_attractions
 from notification_preferences import NOTIFICATION_CATEGORIES, get_preferences, save_preferences, send_notification
 import trip_preferences
 from db import get_db_connection
-from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, save_uploaded_attachment, save_uploaded_image
+from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
+from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
 from content_moderation import is_image_explicit
 from chat_moderation import REMOVED_CHAT_CONTENT, blocked_term, remove_trip_message
 import smart_trip
@@ -1139,7 +1140,7 @@ def browse_attractions():
         return render_template("member/attractions.html", attractions=[], countries=[], cities=[],
                                 keyword=keyword, country_id=country_id, city_id=city_id,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["a.status = 'active'", "a.deleted_at IS NULL"]
@@ -1176,6 +1177,8 @@ def browse_attractions():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，排行榜篩選列的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
@@ -1184,7 +1187,7 @@ def browse_attractions():
     return render_template("member/attractions.html", attractions=attractions, countries=countries, cities=cities,
                             keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
 
 
 @member_bp.route("/attractions/rankings")
@@ -1204,7 +1207,7 @@ def attraction_rankings():
     if connection is None:
         return render_template("member/attraction_rankings.html", rankings=[], countries=[], cities=[],
                                keyword=keyword, country_id=country_id, city_id=city_id,
-                               total=0, page=1, page_count=1, rank_offset=0)
+                               total=0, page=1, page_count=1, rank_offset=0, world_continents=WORLD_CONTINENTS)
     cursor = connection.cursor(dictionary=True)
     try:
         filters = dict(country_id=country_id, city_id=city_id, keyword=keyword)
@@ -1214,13 +1217,16 @@ def attraction_rankings():
         rank_offset = (page - 1) * 20
         rankings = fetch_attraction_rankings(cursor, **filters, limit=20, offset=rank_offset)
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，篩選列的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
     finally:
         cursor.close(); connection.close()
     return render_template("member/attraction_rankings.html", rankings=rankings,
                            countries=countries, cities=cities, keyword=keyword,
                            country_id=country_id, city_id=city_id, total=total,
-                           page=page, page_count=page_count, rank_offset=rank_offset)
+                           page=page, page_count=page_count, rank_offset=rank_offset,
+                           world_continents=WORLD_CONTINENTS)
 
 
 @member_bp.route("/attractions/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看

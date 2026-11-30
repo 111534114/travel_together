@@ -156,8 +156,8 @@ def manage_locations():  # 定義國家與城市管理頁函式
                 regions.append({"name": city["region"], "cities": []})  # 開一個新的地區分組
                 current_region = city["region"]  # 更新目前分組的地區標記
             regions[-1]["cities"].append(city)  # 把這個城市加進目前分組
-        continent = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")  # 查這個國家屬於哪個大洲，查不到的歸類到「其他地區」
-        location_groups.append({"country": country, "regions": regions, "continent": continent})  # 加入這個國家的完整分組結果
+        country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")  # 查這個國家屬於哪個大洲，查不到的歸類到「其他地區」；直接標在國家本身，國家列表、城市分組兩邊共用
+        location_groups.append({"country": country, "regions": regions})  # 加入這個國家的完整分組結果
 
     return render_template(  # 渲染國家與城市管理頁面
         "content_admin/locations.html",

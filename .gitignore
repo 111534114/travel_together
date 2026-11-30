@@ -10,11 +10,9 @@ __pycache__/
 # VS Code
 .vscode/
 
-# 上傳的使用者檔案
-static/uploads/*
-
-# 保留 uploads 資料夾
-!static/uploads/.gitkeep
+# 上傳的使用者檔案：原本整個不進git，導致每個人上傳的照片只存在自己電腦，
+# 別人資料庫看得到貼文卻看不到圖(破圖)；改成讓上傳的檔案也進git，git pull後大家都看得到同一批照片。
+# static/uploads/*
 
 # 作業系統檔案
 .DS_Store

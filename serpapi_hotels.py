@@ -417,6 +417,47 @@ def get_review_overview(property_token, destination, check_in, check_out, adults
     return {"ratings": sorted(ratings, key=lambda r: -r["stars"]), "topics": topics}
 
 
+_review_zh_cache = {}  # {原文: 中文翻譯}，同一則留言不重複翻
+
+
+def _mostly_chinese(text):
+    chars = [ch for ch in text if ch.isalpha()]
+    return bool(chars) and sum(1 for ch in chars if "一" <= ch <= "鿿") / len(chars) >= 0.3
+
+
+def _translate_reviews(reviews):
+    """住客留言有各國語言(法文、日文、英文⋯)，不是中文的整批交給 Gemini 翻成繁體中文(台灣用語)，一次呼叫翻一頁，
+    原文保留在 original 欄位，前端可以切換看原文。Gemini 沒設定或失敗就維持原文，不影響留言顯示。"""
+    todo = [r for r in reviews if r["text"] and not _mostly_chinese(r["text"])]
+    for r in todo:
+        if r["text"] in _review_zh_cache:
+            r["original"], r["text"] = r["text"], _review_zh_cache[r["text"]]
+    todo = [r for r in todo if "original" not in r]
+    if not todo:
+        return
+    try:
+        from ai_client import ai_ready, ask_json
+    except ImportError:
+        return
+    if not ai_ready():
+        return
+    batch = {str(i): r["text"][:1500] for i, r in enumerate(todo)}
+    prompt = (
+        "把下面住客留言翻成繁體中文(台灣用語)，語氣自然、保留原意與情緒，人名、地名、店名不要亂改，不要加解釋或評論。"
+        "只回傳一個 JSON 物件，鍵跟輸入完全一樣，值是中文翻譯。\n" + json.dumps(batch, ensure_ascii=False)
+    )
+    try:
+        result = ask_json(prompt, timeout=60)
+    except Exception as error:
+        print("住客留言 Gemini 翻譯失敗：", _safe(error))
+        return
+    for i, r in enumerate(todo):
+        zh = result.get(str(i))
+        if isinstance(zh, str) and _has_cjk(zh):
+            _review_zh_cache[r["text"]] = zh.strip()
+            r["original"], r["text"] = r["text"], zh.strip()
+
+
 def get_reviews(property_token, page_token=None, category_token=None):
     """某間飯店的 Google 住客評論(中文、含星等、日期、全文與飯店回覆)，每次呼叫(含下一頁)用掉 1 次額度，快取一小時。
     回傳 {"reviews": [...], "next_page_token": str|None}；沒金鑰或查詢失敗回傳 None。"""
@@ -437,14 +478,17 @@ def get_reviews(property_token, page_token=None, category_token=None):
         resp = requests.get(SEARCH_URL, params=params, timeout=60)
         resp.raise_for_status()
         data = resp.json()
-        if data.get("error"):
+        if data.get("error") and "hasn't returned any results" in str(data["error"]):
+            # Google 這間飯店只有評分、沒有可取得的留言內文(例如只留星等的住客)：不是暫時故障，回傳空清單，前端會直接說明
+            result = {"reviews": [], "next_page_token": None, "unavailable": True}
+        elif data.get("error"):
             print("SerpApi 住宿評論查詢回傳錯誤：", data["error"])
         else:
             reviews = []
             for item in data.get("reviews") or []:
                 text = (item.get("snippet") or item.get("extracted_snippet", {}).get("original") or "").strip()
-                if not text:
-                    continue
+                if not text and not item.get("rating"):
+                    continue  # 沒有文字也沒有星等的才略過；只留星等的住客也列出來
                 reviews.append({
                     "name": (item.get("user") or {}).get("name") or "匿名住客",
                     "rating": item.get("rating"),
@@ -453,6 +497,7 @@ def get_reviews(property_token, page_token=None, category_token=None):
                     "reply": ((item.get("response") or {}).get("snippet") or "").strip(),
                     "source": item.get("source") or "Google",
                 })
+            _translate_reviews(reviews)
             result = {"reviews": reviews, "next_page_token": (data.get("serpapi_pagination") or {}).get("next_page_token")}
     except Exception as error:
         print("SerpApi 住宿評論查詢失敗：", _safe(error))

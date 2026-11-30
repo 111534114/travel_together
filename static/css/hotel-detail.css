@@ -223,3 +223,11 @@
 .hd-price-note[hidden] { display: none; }
 
 .hd-tax-note { margin: 6px 0 2px; color: #8a6d1a; font-size: 12px; line-height: 1.6; }
+
+.hd-review-starsonly { color: #8a9a9d; font-style: italic; }
+
+/* 「AI 整理住客評價」按鈕：跟詳情頁的「查看住客留言」一樣的亮邊光暈，閃閃發亮 */
+.hd-rv-ai { color: #1B6B76; background: #fff; border: 2px solid #19C3D6; border-radius: 999px; box-shadow: 0 0 0 4px rgba(25, 195, 214, .18), 0 4px 14px rgba(25, 195, 214, .35); animation: hd-cta-glow 2.4s ease-in-out infinite; }
+.hd-rv-ai:hover { color: #fff; background: #19A8BA; border-color: #19A8BA; box-shadow: 0 0 0 5px rgba(25, 195, 214, .25), 0 8px 20px rgba(25, 195, 214, .5); animation: none; }
+.hd-rv-ai:disabled { animation: none; opacity: .7; }
+@media (prefers-reduced-motion: reduce) { .hd-rv-ai { animation: none; } }

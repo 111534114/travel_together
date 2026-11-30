@@ -8,7 +8,18 @@
 <section class="trip-cover {% if trip.cover_image_path %}with-image{% endif %}" {% if trip.cover_image_path %}style="background-image: url('{{ url_for('static', filename=trip.cover_image_path) }}')"{% endif %}>{% if return_group_id %}<a href="{{ url_for('friend_groups.manage_group', group_id=return_group_id) }}">← 管理揪團</a>{% else %}<a href="{{ url_for('member.my_trips') }}">← 我的旅程</a>{% endif %}<div class="trip-cover-body"><p class="cover-meta"><span>{{ trip.country }} · {{ trip.city }}</span> <span class="cover-dates">{{ trip.start_date }} — {{ trip.end_date }}</span></p><h1>{{ trip.trip_name }} <span class="cover-role">{{ {'owner':'建立者','editor':'共同編輯者','viewer':'查看者'}[trip.member_role] }}</span></h1><p>{{ trip.introduction or '和旅伴一起把這趟旅行安排得剛剛好。' }}</p><div class="cover-actions">{% if is_owner %}<a class="member-btn light" href="{{ url_for('member.edit_trip', trip_id=trip.trip_id) }}">編輯旅程資訊</a>{% endif %}<a class="member-btn light" href="{{ url_for('member.export_trip_excel', trip_id=trip.trip_id) }}">📊 匯出 Excel</a><a class="member-btn light" href="{{ url_for('member.trip_handbook', trip_id=trip.trip_id) }}" target="_blank" rel="noopener">📘 旅遊手冊</a></div></div></section>
 <nav class="trip-section-nav" aria-label="行程區塊導覽" data-needs-preferences="{{ '1' if (preferences_ready and my_preference_source is none) else '' }}"><button type="button" class="trip-tab" data-tab-target="itinerary">每日行程</button><button type="button" class="trip-tab" data-tab-target="stay">住宿與預算</button><button type="button" class="trip-tab" data-tab-target="preferences">旅伴偏好</button><button type="button" class="trip-tab" data-tab-target="proposals">投票</button><button type="button" class="trip-tab" data-tab-target="budget">記帳</button><button type="button" class="trip-tab" data-tab-target="chat">聊天室<b class="jump-badge" data-chat-unread hidden></b></button><button type="button" class="trip-tab" data-tab-target="attachments">附件</button></nav>
 <div class="trip-layout"><div class="trip-content">
-<section class="panel trip-tab-panel" id="itinerary"><div class="panel-title"><div><p class="eyebrow">ITINERARY</p><h2>每日行程</h2></div>{% if can_edit and ai_ready and itinerary|rejectattr('estimated_cost')|list %}<form method="post" action="{{ url_for('member.estimate_item_costs', trip_id=trip.trip_id) }}" class="estimate-cost-form" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='AI 估價中…（約 10–30 秒）';"><button type="submit" class="smart-day-btn" title="替還沒填費用的項目估一個參考價">💰 AI 估算未填的費用</button></form>{% endif %}</div>{% include "member/_precheck.html" %}<div class="itinerary-with-map"><div class="itinerary-list-col">{% if itinerary %}{% for day, day_items in itinerary|groupby('itinerary_date') %}{% set day_weather = city_weather_days.get(day.isoformat()) %}<div class="itinerary-day-divider"><span class="itinerary-day-date">{{ day.strftime('%m/%d') }}（週{{ ['一','二','三','四','五','六','日'][day.weekday()] }}）</span>{% if day_weather %}<span class="itinerary-day-weather" title="{{ day_weather.weather }}">{{ day_weather.emoji }} {{ day_weather.min }}°–{{ day_weather.max }}°</span>{% endif %}{% if can_edit and day_items|length > 1 %}<button type="button" class="smart-day-btn" data-smart-day="{{ day.isoformat() }}" title="依距離、營業時間與用餐時段重新排列這一天">✨ AI 排順序</button>{% endif %}{% if can_edit %}<button type="button" class="smart-day-btn day-quick-add" data-add-date="{{ day.isoformat() }}" title="在這一天新增行程項目">＋ 新增項目</button>{% endif %}</div><div class="itinerary-day-group" data-date="{{ day.isoformat() }}">{% for item in day_items %}{% set item_time_mode = 'all_day' if item.is_all_day else ('range' if (item.start_time and item.end_time) else ('start_only' if item.start_time else ('end_only' if item.end_time else 'range'))) %}<div class="itinerary-item" data-itinerary-id="{{ item.itinerary_id }}"{% if item.attraction_lat is not none and item.attraction_lng is not none %} data-lat="{{ item.attraction_lat }}" data-lng="{{ item.attraction_lng }}" data-title="{{ item.title }}"{% endif %}>{% if not loop.first and (item.transport_method or item.transport_minutes) %}<div class="itinerary-connector"><div class="itinerary-connector-marker"><span class="itinerary-connector-icon">🚗</span></div><div class="itinerary-connector-text">{% if item.transport_method %}{{ item.transport_method }}{% endif %}{% if item.transport_minutes %}{% if item.transport_method %} · {% endif %}約 {{ item.transport_minutes }} 分鐘{% endif %}</div></div>{% endif %}<div class="itinerary-row"><div class="itinerary-thumb">{% if item.attraction_image %}<img src="{{ url_for('static', filename=item.attraction_image) }}" alt="" loading="lazy">{% else %}{{ item_type_labels[item.item_type].icon }}{% endif %}<span class="itinerary-marker-number">{{ loop.index }}</span></div><div><span class="type-pill">{{ item_type_labels[item.item_type].icon }} {{ item_type_labels[item.item_type].label }}</span><h3>{{ item.title }}</h3><p>{% if item.attraction_duration %}建議停留 {{ item.attraction_duration }} 分鐘　·　{% endif %}🕐 {% if item.is_all_day %}全天{% elif item.start_time and item.end_time %}{{ item.start_time|hm }} — {{ item.end_time|hm }}{% elif item.start_time %}{{ item.start_time|hm }} 開始{% elif item.end_time %}{{ item.end_time|hm }} 前{% else %}未設定時間{% endif %}{% if item.address %}　·　{% if item.address.startswith("http://") or item.address.startswith("https://") %}{# 地點填的是網址(例如貼上 Google 地圖連結)：不顯示整串網址，改成一個連結按鈕 #}<a href="{{ item.address }}" target="_blank" rel="noopener" class="map-link">📍 打開地點連結</a>{% else %}{{ item.address }}{% set map_url = google_maps_url(item.address) %}{% if map_url %} <a href="{{ map_url }}" target="_blank" rel="noopener" class="map-link">🗺️ 地圖</a>{% endif %}{% endif %}{% endif %}</p>{% if item.notes %}<small>{{ item.notes }}</small>{% endif %}{% include 'member/_itinerary_attraction_details.html' %}</div><div class="itinerary-cell-end">{% if item.estimated_cost %}<strong>{{ trip.currency }} {{ '{:,.0f}'.format(item.estimated_cost) }}</strong>{% else %}<strong class="itinerary-cost-empty" title="尚未填寫預估費用（免費或待估）">未估價</strong>{% endif %}{% if can_edit %}<span class="itinerary-drag-handle" draggable="true" title="拖曳調整這一天的順序">⠿</span><button type="button" class="itinerary-edit-trigger" title="編輯／刪除這個項目">⋯</button>{% endif %}</div></div>{% if can_edit %}<div class="itinerary-edit-panel" hidden><form method="post" action="{{ url_for('member.edit_itinerary', trip_id=trip.trip_id, itinerary_id=item.itinerary_id) }}" class="form-grid-member"><label>項目名稱<input required name="title" value="{{ item.title }}"></label><label>類型<select name="item_type"><option value="attraction" {{ 'selected' if item.item_type=='attraction' }}>景點</option><option value="restaurant" {{ 'selected' if item.item_type=='restaurant' }}>餐廳</option><option value="accommodation" {{ 'selected' if item.item_type=='accommodation' }}>住宿</option><option value="transport" {{ 'selected' if item.item_type=='transport' }}>交通</option><option value="amusement_park" {{ 'selected' if item.item_type=='amusement_park' }}>遊樂園</option><option value="free_time" {{ 'selected' if item.item_type=='free_time' }}>自由活動</option><option value="other" {{ 'selected' if item.item_type=='other' }}>其他</option></select></label><label>日期<input required type="date" name="itinerary_date" value="{{ item.itinerary_date }}" min="{{ trip.start_date }}" max="{{ trip.end_date }}"></label><label>預估費用<input type="number" min="0" name="estimated_cost" value="{{ item.estimated_cost }}"></label><label>時間模式<select name="time_mode" class="time-mode-select"><option value="range" {{ 'selected' if item_time_mode=='range' }}>指定時段</option><option value="all_day" {{ 'selected' if item_time_mode=='all_day' }}>整天</option><option value="start_only" {{ 'selected' if item_time_mode=='start_only' }}>只填開始</option><option value="end_only" {{ 'selected' if item_time_mode=='end_only' }}>只填結束</option></select></label><label class="time-field-start">開始時間<input type="time" name="start_time" value="{{ item.start_time|hm }}"></label><label class="time-field-end">結束時間<input type="time" name="end_time" value="{{ item.end_time|hm }}"></label><label>交通／移動時間(分鐘)<input type="number" min="0" name="transport_minutes" value="{{ item.transport_minutes or 0 }}"></label><div class="span-2"><button type="button" class="member-btn ghost small park-hours-trigger">🎢 查詢樂園開放時間</button></div><label>地點<input name="address" value="{{ item.address or '' }}" class="place-input" autocomplete="off" placeholder="從清單選擇或自行輸入"></label><label>交通方式<input name="transport_method" value="{{ item.transport_method or '' }}" list="transport-method-list" autocomplete="off" placeholder="從清單選擇或自行輸入" class="transport-method-estimate" data-prev-lat="{{ item.prev_lat if item.prev_lat is not none else '' }}" data-prev-lng="{{ item.prev_lng if item.prev_lng is not none else '' }}" data-item-lat="{{ item.attraction_lat if item.attraction_lat is not none else '' }}" data-item-lng="{{ item.attraction_lng if item.attraction_lng is not none else '' }}"></label><label class="span-2">備註<textarea name="notes" rows="2">{{ item.notes or '' }}</textarea></label><button class="member-btn primary" type="submit">儲存變更</button></form><form method="post" action="{{ url_for('member.delete_itinerary', trip_id=trip.trip_id, itinerary_id=item.itinerary_id) }}" onsubmit="return confirm('確定要刪除這個行程項目嗎？')" style="margin-top: 10px;"><button class="member-btn danger small" type="submit">刪除這個項目</button></form></div>{% endif %}</div>{% endfor %}</div>{% endfor %}{% else %}<p class="muted">尚未安排項目，先加入第一個期待的地方吧。</p>{% endif %}{% if transport_summary %}<div class="transport-summary"><h4>🚗 各交通方式通勤時間</h4>{% for row in transport_summary %}<div class="transport-summary-row"><span>{{ row.method }}</span><b>{{ (row.minutes // 60) }} 小時 {{ row.minutes % 60 }} 分</b></div>{% endfor %}</div>{% endif %}</div><div class="itinerary-map-col"><div class="side-tabs" role="tablist" aria-label="行程助理與地圖"><button type="button" role="tab" class="side-tab" data-side-tab="assistant" aria-selected="true">🤖 行程助理</button><button type="button" role="tab" class="side-tab" data-side-tab="map" aria-selected="false">🗺️ 地圖</button>{% if can_edit and popular_attractions %}<button type="button" role="tab" class="side-tab" data-side-tab="places" aria-selected="false">📍 熱門景點</button>{% endif %}</div><div class="side-pane" data-side-pane="assistant" role="tabpanel">{% include "member/_trip_assistant.html" %}</div><div class="side-pane" data-side-pane="map" role="tabpanel" hidden><div id="itineraryMap"></div><p class="form-hint itinerary-map-hint">地圖只會顯示有座標資料的景點（手動輸入的餐廳／住宿等項目暫不支援定位），路線依照左邊目前的排序連線。</p></div>{% if can_edit and popular_attractions %}<div class="side-pane side-pane-places" data-side-pane="places" role="tabpanel" hidden><div class="itinerary-attraction-picker"><h4>{{ trip.country }} 熱門景點</h4><p class="form-hint">把卡片<b>拖到左邊的某一天</b>就排進去，也可以按「＋ 加入」。</p><div class="attraction-pick-list">{% for a in popular_attractions %}<div class="attraction-pick-card" draggable="true" data-attraction-id="{{ a.attraction_id }}" data-attraction-name="{{ a.name }}" title="可以直接拖到下面某一天"><button type="button" class="attraction-preview-trigger" data-attraction-preview="attraction-preview-{{ a.attraction_id }}" aria-haspopup="dialog" aria-label="查看 {{ a.name }} 景點介紹"><span class="attraction-pick-art">{% if a.image_path %}<img src="{{ url_for('static', filename=a.image_path) }}" alt="{{ a.name }}">{% else %}<span class="art-fallback">{{ a.name[:1] }}</span>{% endif %}</span><span class="attraction-pick-info"><b>{{ a.name }}</b><span>{{ a.city }}{% if a.category_name %} · {{ a.category_name }}{% endif %}</span><strong>{{ 'NT$ {:,.0f}'.format(a.ticket_price) if a.ticket_price else '免費' }}</strong></span></button><button type="button" class="member-btn outline small" data-add-to-trip data-action="{{ url_for('member.add_attraction_to_trip', attraction_id=a.attraction_id) }}" data-name="{{ a.name }}" data-city-id="{{ a.city_id }}" data-lat="{{ a.latitude if a.latitude is not none else '' }}" data-lng="{{ a.longitude if a.longitude is not none else '' }}">＋ 加入</button></div>{% else %}<p class="muted">目前還沒有這個目的地的景點資料。</p>{% endfor %}</div></div></div>{% endif %}</div></div>{% if can_edit %}<details class="quick-add" id="addItemDetails"><summary>＋ 新增行程項目</summary><div class="itinerary-add-layout"><form method="post" action="{{ url_for('member.add_itinerary', trip_id=trip.trip_id) }}" class="form-grid-member itinerary-manual-form"><div class="place-picker" data-search-url="{{ url_for('member.search_trip_places', trip_id=trip.trip_id) }}"><label for="addItemTitle" class="place-picker-label">項目名稱</label><div class="place-picker-box"><input id="addItemTitle" required name="title" maxlength="150" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="addItemTitleList" placeholder="輸入名稱搜尋，例如：象山"><div class="place-picker-list" id="addItemTitleList" role="listbox" hidden></div></div><input type="hidden" name="custom_place" value="0"><small class="place-picker-hint" aria-live="polite"></small></div><label>類型<select name="item_type" class="catalog-type-select"><option value="attraction">景點</option><option value="restaurant">餐廳</option><option value="accommodation">住宿</option><option value="transport">交通</option><option value="amusement_park">遊樂園</option><option value="free_time">自由活動</option><option value="other">其他</option></select></label><label>日期<input required type="date" name="itinerary_date" min="{{ trip.start_date }}" max="{{ trip.end_date }}"></label><label>預估費用<input type="number" min="0" name="estimated_cost" value="0"></label><label>時間模式<select name="time_mode" class="time-mode-select"><option value="range">指定時段</option><option value="all_day">整天</option><option value="start_only">只填開始</option><option value="end_only">只填結束</option></select></label><label class="time-field-start">開始時間<input type="time" name="start_time"></label><label class="time-field-end">結束時間<input type="time" name="end_time"></label><label>交通／移動時間(分鐘)<input type="number" min="0" name="transport_minutes" value="0"></label><div class="span-2"><button type="button" class="member-btn ghost small park-hours-trigger">🎢 查詢樂園開放時間</button></div><label>地點<input name="address" maxlength="255" autocomplete="off" placeholder="選好名稱會自動帶入地址"></label><label>交通方式<input name="transport_method" list="transport-method-list" autocomplete="off" placeholder="從清單選擇或自行輸入"></label><label class="span-2 catalog-submit-field"><input type="checkbox" name="submit_for_catalog"> 這個地點不在系統清單中？勾選後會送交管理員審核，通過後正式收錄進景點／餐廳／住宿資料庫，供所有旅伴使用</label><label class="span-2">備註<textarea name="notes" rows="2"></textarea></label><button class="member-btn primary" type="submit">加入行程</button></form></div></details>{% endif %}</section>
+<section class="panel trip-tab-panel" id="itinerary"><div class="panel-title"><div><p class="eyebrow">ITINERARY</p><h2>每日行程</h2></div>{% if can_edit and ai_ready and itinerary|rejectattr('estimated_cost')|list %}<form method="post" action="{{ url_for('member.estimate_item_costs', trip_id=trip.trip_id) }}" class="estimate-cost-form" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='AI 估價中…（約 10–30 秒）';"><button type="submit" class="smart-day-btn" title="替還沒填費用的項目估一個參考價">💰 AI 估算未填的費用</button></form>{% endif %}</div>{% include "member/_precheck.html" %}<div class="itinerary-with-map"><div class="itinerary-list-col">{% if itinerary %}{% for day, day_items in itinerary|groupby('itinerary_date') %}{% set day_weather = city_weather_days.get(day.isoformat()) %}<div class="itinerary-day-divider"><span class="itinerary-day-date">{{ day.strftime('%m/%d') }}（週{{ ['一','二','三','四','五','六','日'][day.weekday()] }}）</span>{% if day_weather %}<span class="itinerary-day-weather" title="{{ day_weather.weather }}">{{ day_weather.emoji }} {{ day_weather.min }}°–{{ day_weather.max }}°</span>{% endif %}{% if can_edit and day_items|length > 1 %}<button type="button" class="smart-day-btn" data-smart-day="{{ day.isoformat() }}" title="依距離、營業時間與用餐時段重新排列這一天">✨ AI 排順序</button>{% endif %}{% if can_edit %}<button type="button" class="smart-day-btn day-quick-add" data-add-date="{{ day.isoformat() }}" title="在這一天新增行程項目">＋ 新增項目</button>{% endif %}</div><div class="itinerary-day-group" data-date="{{ day.isoformat() }}">{% for item in day_items %}{% set item_time_mode = 'all_day' if item.is_all_day else ('range' if (item.start_time and item.end_time) else ('start_only' if item.start_time else ('end_only' if item.end_time else 'range'))) %}<div class="itinerary-item" data-itinerary-id="{{ item.itinerary_id }}"{% if item.map_lat is not none and item.map_lng is not none %} data-lat="{{ item.map_lat }}" data-lng="{{ item.map_lng }}" data-title="{{ item.title }}"{% elif item.map_find %} data-find="{{ item.map_find }}" data-title="{{ item.title }}"{% endif %}>{% if not loop.first and (item.transport_method or item.transport_minutes) %}<div class="itinerary-connector"><div class="itinerary-connector-marker"><span class="itinerary-connector-icon">🚗</span></div><div class="itinerary-connector-text">{% if item.transport_method %}{{ item.transport_method }}{% endif %}{% if item.transport_minutes %}{% if item.transport_method %} · {% endif %}約 {{ item.transport_minutes }} 分鐘{% endif %}</div></div>{% endif %}<div class="itinerary-row"><div class="itinerary-thumb">{% if item.attraction_image %}<img src="{{ url_for('static', filename=item.attraction_image) }}" alt="" loading="lazy">{% else %}{{ item_type_labels[item.item_type].icon }}{% endif %}<span class="itinerary-marker-number">{{ loop.index }}</span></div><div><span class="type-pill">{{ item_type_labels[item.item_type].icon }} {{ item_type_labels[item.item_type].label }}</span><h3>{{ item.title }}</h3><p>{% if item.attraction_duration %}建議停留 {{ item.attraction_duration }} 分鐘　·　{% endif %}🕐 {% if item.is_all_day %}全天{% elif item.start_time and item.end_time %}{{ item.start_time|hm }} — {{ item.end_time|hm }}{% elif item.start_time %}{{ item.start_time|hm }} 開始{% elif item.end_time %}{{ item.end_time|hm }} 前{% else %}未設定時間{% endif %}{% if item.address %}　·　{% if item.address.startswith("http://") or item.address.startswith("https://") %}{# 地點填的是網址(例如貼上 Google 地圖連結)：不顯示整串網址，改成一個連結按鈕 #}<a href="{{ item.address }}" target="_blank" rel="noopener" class="map-link">📍 打開地點連結</a>{% else %}{{ item.address }}{% set map_url = google_maps_url(item.address) %}{% if map_url %} <a href="{{ map_url }}" target="_blank" rel="noopener" class="map-link">🗺️ 地圖</a>{% endif %}{% endif %}{% endif %}</p>{% if item.notes %}<small>{{ item.notes }}</small>{% endif %}{% include 'member/_itinerary_attraction_details.html' %}</div><div class="itinerary-cell-end">{% if item.estimated_cost %}<strong>{{ trip.currency }} {{ '{:,.0f}'.format(item.estimated_cost) }}</strong>{% else %}<strong class="itinerary-cost-empty" title="尚未填寫預估費用（免費或待估）">未估價</strong>{% endif %}{% if can_edit %}<span class="itinerary-drag-handle" draggable="true" title="拖曳調整這一天的順序">⠿</span><button type="button" class="itinerary-edit-trigger" title="編輯／刪除這個項目">⋯</button>{% endif %}</div></div>{% if can_edit %}<div class="itinerary-edit-panel" hidden><form method="post" action="{{ url_for('member.edit_itinerary', trip_id=trip.trip_id, itinerary_id=item.itinerary_id) }}" class="form-grid-member"><label>項目名稱<input required name="title" value="{{ item.title }}"></label><label>類型<select name="item_type"><option value="attraction" {{ 'selected' if item.item_type=='attraction' }}>景點</option><option value="restaurant" {{ 'selected' if item.item_type=='restaurant' }}>餐廳</option><option value="accommodation" {{ 'selected' if item.item_type=='accommodation' }}>住宿</option><option value="transport" {{ 'selected' if item.item_type=='transport' }}>交通</option><option value="amusement_park" {{ 'selected' if item.item_type=='amusement_park' }}>遊樂園</option><option value="free_time" {{ 'selected' if item.item_type=='free_time' }}>自由活動</option><option value="other" {{ 'selected' if item.item_type=='other' }}>其他</option></select></label><label>日期<input required type="date" name="itinerary_date" value="{{ item.itinerary_date }}" min="{{ trip.start_date }}" max="{{ trip.end_date }}"></label><label>預估費用<input type="number" min="0" name="estimated_cost" value="{{ item.estimated_cost }}"></label><label>時間模式<select name="time_mode" class="time-mode-select"><option value="range" {{ 'selected' if item_time_mode=='range' }}>指定時段</option><option value="all_day" {{ 'selected' if item_time_mode=='all_day' }}>整天</option><option value="start_only" {{ 'selected' if item_time_mode=='start_only' }}>只填開始</option><option value="end_only" {{ 'selected' if item_time_mode=='end_only' }}>只填結束</option></select></label><label class="time-field-start">開始時間<input type="time" name="start_time" value="{{ item.start_time|hm }}"></label><label class="time-field-end">結束時間<input type="time" name="end_time" value="{{ item.end_time|hm }}"></label><label>交通／移動時間(分鐘)<input type="number" min="0" name="transport_minutes" value="{{ item.transport_minutes or 0 }}"></label><div class="span-2"><button type="button" class="member-btn ghost small park-hours-trigger">🎢 查詢樂園開放時間</button></div><label>地點<input name="address" value="{{ item.address or '' }}" class="place-input" autocomplete="off" placeholder="從清單選擇或自行輸入"></label><label>交通方式<input name="transport_method" value="{{ item.transport_method or '' }}" list="transport-method-list" autocomplete="off" placeholder="從清單選擇或自行輸入" class="transport-method-estimate" data-prev-lat="{{ item.prev_lat if item.prev_lat is not none else '' }}" data-prev-lng="{{ item.prev_lng if item.prev_lng is not none else '' }}" data-item-lat="{{ item.map_lat if item.map_lat is not none else '' }}" data-item-lng="{{ item.map_lng if item.map_lng is not none else '' }}"></label><label class="span-2">備註<textarea name="notes" rows="2">{{ item.notes or '' }}</textarea></label><button class="member-btn primary" type="submit">儲存變更</button></form><form method="post" action="{{ url_for('member.delete_itinerary', trip_id=trip.trip_id, itinerary_id=item.itinerary_id) }}" onsubmit="return confirm('確定要刪除這個行程項目嗎？')" style="margin-top: 10px;"><button class="member-btn danger small" type="submit">刪除這個項目</button></form></div>{% endif %}</div>{% endfor %}</div>{% endfor %}{% else %}<p class="muted">尚未安排項目，先加入第一個期待的地方吧。</p>{% endif %}{% if transport_summary %}<div class="transport-summary"><h4>🚗 各交通方式通勤時間</h4>{% for row in transport_summary %}<div class="transport-summary-row"><span>{{ row.method }}</span><b>{{ (row.minutes // 60) }} 小時 {{ row.minutes % 60 }} 分</b></div>{% endfor %}</div>{% endif %}</div><div class="itinerary-map-col"><div class="side-tabs" role="tablist" aria-label="行程助理與地圖"><button type="button" role="tab" class="side-tab" data-side-tab="assistant" aria-selected="true"><span class="side-tab-icon" aria-hidden="true">🤖</span><span class="side-tab-label">行程助理</span></button><button type="button" role="tab" class="side-tab" data-side-tab="map" aria-selected="false"><span class="side-tab-icon" aria-hidden="true">🗺️</span><span class="side-tab-label">地圖</span></button><button type="button" role="tab" class="side-tab" data-side-tab="prefplan" aria-selected="false"><span class="side-tab-icon" aria-hidden="true">✨</span><span class="side-tab-label">偏好行程</span></button>{% if can_edit and popular_attractions %}<button type="button" role="tab" class="side-tab" data-side-tab="places" aria-selected="false"><span class="side-tab-icon" aria-hidden="true">📍</span><span class="side-tab-label">熱門景點</span></button>{% endif %}</div><div class="side-pane" data-side-pane="assistant" role="tabpanel">{% include "member/_trip_assistant.html" %}</div><div class="side-pane side-pane-prefplan" data-side-pane="prefplan" role="tabpanel" hidden><div class="pref-plan-card">
+<div class="pref-plan-head"><h3>✨ 依旅伴偏好推薦行程</h3>{% if preference_plan %}<p class="muted">依 {{ preference_summary.respondents }} / {{ members|length }} 位旅伴填的偏好，從網站收錄的 {{ trip.city }} 景點和餐廳排出來；已經在行程裡的地點不會重複推薦。</p><div class="pref-plan-tags">{% for tag, n in preference_plan.profile.likes[:4] %}<span>{{ tag }} · {{ n }} 人</span>{% endfor %}{% for tag, n in preference_plan.profile.dislikes[:3] %}<span class="is-avoid">避開{{ tag }}</span>{% endfor %}</div>{% endif %}</div>
+{% if not preference_plan %}<p class="muted">還沒有人填寫旅遊偏好。到上方「旅伴偏好」分頁填好並儲存，這裡就會依偏好排出行程。</p><a class="member-btn outline small" href="#preferences" data-goto-preferences>去填旅遊偏好</a>
+{% elif not preference_plan.days %}<p class="muted">網站目前沒有更多 {{ trip.city }} 符合大家偏好的景點可以推薦，可能都已經排進行程了。</p>
+{% else %}
+<form method="post" action="{{ url_for('member.apply_preference_plan', trip_id=trip.trip_id) }}" class="pref-plan-form" data-pref-plan-form>
+{% for day in preference_plan.days %}<div class="pref-plan-day" data-plan-day><div class="pref-plan-day-head"><h4>推薦第 {{ loop.index }} 天</h4>{% if can_edit %}<label class="pref-plan-target"><span>加到</span><select name="target-{{ day.date.isoformat() }}" aria-label="推薦第 {{ loop.index }} 天的項目要加到哪一天">{% for d in trip_dates %}<option value="{{ d.isoformat() }}" {{ 'selected' if d == day.date }}>{{ d.strftime('%m/%d') }}（週{{ '一二三四五六日'[d.weekday()] }}）</option>{% endfor %}</select></label><button type="button" class="member-btn outline small" data-plan-day-toggle>全選這天</button>{% else %}<span class="pref-plan-date">{{ day.date.strftime('%m/%d') }}（週{{ '一二三四五六日'[day.date.weekday()] }}）</span>{% endif %}</div>
+<ol>{% for item in day['items'] %}<li><label class="pref-plan-item kind-{{ item.kind }}">{% if can_edit %}<input type="checkbox" name="pick" value="{{ item.kind }}:{{ item.place_id }}:{{ day.date.isoformat() }}" aria-label="加入 {{ item.name }}">{% endif %}<span class="pref-plan-time">{{ item.time }}</span><span class="pref-plan-thumb">{% if item.image_path %}<img src="{{ url_for('static', filename=item.image_path) }}" alt="" loading="lazy">{% else %}{{ '📍' if item.kind == 'attraction' else '🍽️' }}{% endif %}</span><span class="pref-plan-text"><b>{{ item.name }}</b><small>{% if item.meal %}{{ item.meal }} · {% endif %}{{ item.category_name or ('景點' if item.kind == 'attraction' else '餐廳') }}</small>{% if item.reason %}<em>{{ item.reason }}</em>{% endif %}</span></label></li>{% endfor %}</ol></div>{% endfor %}
+{% if can_edit %}<div class="pref-plan-submit"><button class="member-btn primary pref-plan-apply-all" type="submit" data-plan-submit disabled>勾選想去的地方，再加入每日行程</button></div>{% else %}<p class="muted pref-plan-note">只有建立者或共同編輯者可以把推薦加入行程。</p>{% endif %}
+</form>
+{% endif %}
+</div></div><div class="side-pane" data-side-pane="map" role="tabpanel" hidden><div id="itineraryMap" data-google-key="{{ google_maps_browser_key }}"></div><p class="form-hint itinerary-map-hint">地圖會顯示網站收錄的景點、餐廳和住宿（自己輸入的名稱和網站資料相同也會自動對上），每天依左邊的順序用同一種顏色連成路線；找不到位置的項目不會出現在地圖上。</p></div>{% if can_edit and popular_attractions %}<div class="side-pane side-pane-places" data-side-pane="places" role="tabpanel" hidden><div class="itinerary-attraction-picker"><h4>{{ trip.country }} 熱門景點</h4><p class="form-hint">把卡片<b>拖到左邊的某一天</b>就排進去，也可以按「＋ 加入」。</p><div class="attraction-pick-list">{% for a in popular_attractions %}<div class="attraction-pick-card" draggable="true" data-attraction-id="{{ a.attraction_id }}" data-attraction-name="{{ a.name }}" title="可以直接拖到下面某一天"><button type="button" class="attraction-preview-trigger" data-attraction-preview="attraction-preview-{{ a.attraction_id }}" aria-haspopup="dialog" aria-label="查看 {{ a.name }} 景點介紹"><span class="attraction-pick-art">{% if a.image_path %}<img src="{{ url_for('static', filename=a.image_path) }}" alt="{{ a.name }}">{% else %}<span class="art-fallback">{{ a.name[:1] }}</span>{% endif %}</span><span class="attraction-pick-info"><b>{{ a.name }}</b><span>{{ a.city }}{% if a.category_name %} · {{ a.category_name }}{% endif %}</span><strong>{{ 'NT$ {:,.0f}'.format(a.ticket_price) if a.ticket_price else '免費' }}</strong></span></button><button type="button" class="member-btn outline small" data-add-to-trip data-action="{{ url_for('member.add_attraction_to_trip', attraction_id=a.attraction_id) }}" data-name="{{ a.name }}" data-city-id="{{ a.city_id }}" data-lat="{{ a.latitude if a.latitude is not none else '' }}" data-lng="{{ a.longitude if a.longitude is not none else '' }}">＋ 加入</button></div>{% else %}<p class="muted">目前還沒有這個目的地的景點資料。</p>{% endfor %}</div></div></div>{% endif %}</div></div>{% if can_edit %}<details class="quick-add" id="addItemDetails"><summary>＋ 新增行程項目</summary><div class="itinerary-add-layout"><form method="post" action="{{ url_for('member.add_itinerary', trip_id=trip.trip_id) }}" class="form-grid-member itinerary-manual-form"><div class="place-picker" data-search-url="{{ url_for('member.search_trip_places', trip_id=trip.trip_id) }}"><label for="addItemTitle" class="place-picker-label">項目名稱</label><div class="place-picker-box"><input id="addItemTitle" required name="title" maxlength="150" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="addItemTitleList" placeholder="輸入名稱搜尋，例如：象山"><div class="place-picker-list" id="addItemTitleList" role="listbox" hidden></div></div><input type="hidden" name="custom_place" value="0"><small class="place-picker-hint" aria-live="polite"></small></div><label>類型<select name="item_type" class="catalog-type-select"><option value="attraction">景點</option><option value="restaurant">餐廳</option><option value="accommodation">住宿</option><option value="transport">交通</option><option value="amusement_park">遊樂園</option><option value="free_time">自由活動</option><option value="other">其他</option></select></label><label>日期<input required type="date" name="itinerary_date" min="{{ trip.start_date }}" max="{{ trip.end_date }}"></label><label>預估費用<input type="number" min="0" name="estimated_cost" value="0"></label><label>時間模式<select name="time_mode" class="time-mode-select"><option value="range">指定時段</option><option value="all_day">整天</option><option value="start_only">只填開始</option><option value="end_only">只填結束</option></select></label><label class="time-field-start">開始時間<input type="time" name="start_time"></label><label class="time-field-end">結束時間<input type="time" name="end_time"></label><label>交通／移動時間(分鐘)<input type="number" min="0" name="transport_minutes" value="0"></label><div class="span-2"><button type="button" class="member-btn ghost small park-hours-trigger">🎢 查詢樂園開放時間</button></div><label>地點<input name="address" maxlength="255" autocomplete="off" placeholder="選好名稱會自動帶入地址"></label><label>交通方式<input name="transport_method" list="transport-method-list" autocomplete="off" placeholder="從清單選擇或自行輸入"></label><label class="span-2 catalog-submit-field"><input type="checkbox" name="submit_for_catalog"> 這個地點不在系統清單中？勾選後會送交管理員審核，通過後正式收錄進景點／餐廳／住宿資料庫，供所有旅伴使用</label><label class="span-2">備註<textarea name="notes" rows="2"></textarea></label><button class="member-btn primary" type="submit">加入行程</button></form></div></details>{% endif %}</section>
 {% include 'member/_add_to_trip_modal.html' %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 {% include 'member/_park_hours_modal.html' %}
@@ -117,6 +128,7 @@
 {% if ledger is not defined %}{% set ledger = {'days': [], 'total': 0, 'mine': 0, 'i_owe': 0, 'owed_to_me': 0, 'settlements': [], 'count': 0} %}{% endif %}{% if ledger_rates is not defined %}{% set ledger_rates = {} %}{% endif %}{% if expense_categories is not defined %}{% set expense_categories = [] %}{% endif %}{% if ledger_currencies is not defined %}{% set ledger_currencies = [{'code': trip.currency, 'label': trip.currency}] %}{% endif %}{% if ledger_default_date is not defined %}{% set ledger_default_date = trip.start_date %}{% endif %}
 <section class="panel trip-tab-panel ledger" id="budget" data-ledger
   data-me="{{ session.user_id }}" data-trip-currency="{{ trip.currency }}"
+  data-zero-decimal="{{ ledger_zero_decimal|join(',') }}"
   data-rates='{{ ledger_rates|tojson|forceescape }}'
   data-default-date="{{ ledger_default_date.isoformat() }}"
   data-save-url="{{ url_for('member.save_ledger_expense', trip_id=trip.trip_id) }}"
@@ -248,11 +260,11 @@
 {% for a in attachments %}<div class="attachment-row"><span class="attachment-icon">{{ '🖼️' if a.file_type in ['png','jpg','jpeg','gif','webp'] else ('📄' if a.file_type == 'pdf' else '📝') }}</span><div class="attachment-body"><a href="{{ url_for('static', filename=a.file_path) }}" target="_blank" rel="noopener">{{ a.file_name }}</a><small>{{ a.nickname or a.full_name }} · {{ a.created_at.strftime('%m/%d %H:%M') }} · {{ (a.file_size / 1024)|round(0, 'floor')|int }} KB</small></div>{% if a.uploaded_by == session.user_id or is_owner %}<form method="post" action="{{ url_for('member.delete_attachment', trip_id=trip.trip_id, attachment_id=a.attachment_id) }}" onsubmit="return confirm('確定要刪除這個附件嗎？')"><button class="member-btn ghost small" type="submit">刪除</button></form>{% endif %}</div>{% else %}<p class="muted">還沒有附件，上傳訂票證明、飯店確認信等檔案吧。</p>{% endfor %}
 <form method="post" action="{{ url_for('member.add_attachment', trip_id=trip.trip_id) }}" enctype="multipart/form-data" class="attachment-form"><input type="file" name="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx" required><button class="member-btn primary" type="submit">上傳檔案</button></form>
 </section>
-</div><aside class="trip-side"><section class="side-card trip-members" id="members"><h3>旅伴 <span class="count-badge">{{ members|length }}</span></h3>{% set role_labels = {'owner':'建立者','editor':'共同編輯者','viewer':'查看者'} %}<ul class="trip-member-list">{% for member in members %}<li class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar role-{{ member.member_role }}">{% if member.avatar_path %}<img src="{{ member.avatar_path if member.avatar_path.startswith('http') else url_for('static', filename=member.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (member.nickname or member.full_name)[0] }}</span><div class="trip-member-info"><b>{{ member.nickname or member.full_name }}{% if member.user_id == session.user_id %}<em>（你）</em>{% endif %}</b><span class="role-badge role-{{ member.member_role }}">{{ role_labels[member.member_role] }}</span></div></div>{% if is_owner and member.member_role != 'owner' %}<div class="trip-member-actions"><form method="post" action="{{ url_for('member.update_member_role', trip_id=trip.trip_id, member_user_id=member.user_id) }}"><select name="member_role" onchange="this.form.submit()" aria-label="調整 {{ member.nickname or member.full_name }} 的權限"><option value="editor" {{ 'selected' if member.member_role=='editor' else '' }}>共同編輯者</option><option value="viewer" {{ 'selected' if member.member_role=='viewer' else '' }}>查看者</option></select></form><form method="post" action="{{ url_for('member.remove_member', trip_id=trip.trip_id, member_user_id=member.user_id) }}" onsubmit="return confirm('確定要把這位成員移出行程嗎？')"><button class="trip-member-remove" type="submit">移除</button></form></div>{% endif %}</li>{% endfor %}</ul>{% if is_owner and pending_invitations %}<div class="trip-member-pending"><small>待回覆的邀請</small>{% for inv in pending_invitations %}<div class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar pending">{% if inv.avatar_path %}<img src="{{ inv.avatar_path if inv.avatar_path.startswith('http') else url_for('static', filename=inv.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (inv.invitee_nickname or inv.invitee_name)[0] }}</span><div class="trip-member-info"><b>{{ inv.invitee_nickname or inv.invitee_name }}</b><span class="role-badge pending">{{ {'editor':'共同編輯者','viewer':'查看者'}.get(inv.assigned_role, inv.assigned_role) }}・等待回覆</span>{% if inv.expires_at %}<small>截止 {{ inv.expires_at.strftime('%Y-%m-%d %H:%M') }}</small>{% endif %}</div></div><div class="trip-member-actions"><form method="post" action="{{ url_for('member.cancel_invitation', trip_id=trip.trip_id, invitation_id=inv.invitation_id) }}"><button class="trip-member-remove" type="submit">取消邀請</button></form></div></div>{% endfor %}</div>{% endif %}{% if is_owner and pending_requests %}<div class="trip-member-pending"><small>待審核的加入申請</small>{% for req in pending_requests %}<div class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar pending">{% if req.avatar_path %}<img src="{{ req.avatar_path if req.avatar_path.startswith('http') else url_for('static', filename=req.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (req.nickname or req.full_name)[0] }}</span><div class="trip-member-info"><b>{{ req.nickname or req.full_name }}</b><span class="role-badge pending">想加入這個行程</span></div></div><div class="trip-member-actions"><form method="post" action="{{ url_for('member.approve_trip_request', trip_id=trip.trip_id, member_user_id=req.user_id) }}"><button class="member-btn primary small" type="submit">核准</button></form><form method="post" action="{{ url_for('member.reject_trip_request', trip_id=trip.trip_id, member_user_id=req.user_id) }}"><button class="trip-member-remove" type="submit">婉拒</button></form></div></div>{% endfor %}</div>{% endif %}{% if is_owner %}<details class="invite-details"><summary>＋ 邀請旅伴</summary><form method="post" action="{{ url_for('member.invite_member', trip_id=trip.trip_id) }}"><input name="username" required placeholder="輸入會員帳號"><select name="assigned_role"><option value="editor">共同編輯者</option><option value="viewer">查看者</option></select><label>邀請截止日期（選填）<input type="datetime-local" name="expires_at"></label><button class="member-btn primary small">送出邀請</button></form></details>{% endif %}{% if is_owner %}<details class="invite-details"><summary>🔗 邀請連結</summary>{% if invite_link %}<p class="form-hint">複製連結分享給旅伴，對方登入後即可以「{{ '共同編輯者' if invite_link.assigned_role == 'editor' else '查看者' }}」身分加入，連結可以重複使用。</p>{% set invite_url = public_url('member.accept_invite_link', token=invite_link.invite_token) %}<input type="text" class="invite-link-input" readonly value="{{ invite_url }}" onclick="this.select()">{% set share_text = '一起去「' ~ trip.trip_name ~ '」吧！🧳
+</div><aside class="trip-side" id="tripSide"><button type="button" class="trip-side-collapse" data-trip-side-toggle aria-controls="tripSide" aria-expanded="true" title="收起右側欄，讓行程內容更寬">收合側欄 <span aria-hidden="true">›</span></button><section class="side-card trip-members" id="members"><h3>旅伴 <span class="count-badge">{{ members|length }}</span></h3>{% set role_labels = {'owner':'建立者','editor':'共同編輯者','viewer':'查看者'} %}<ul class="trip-member-list">{% for member in members %}<li class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar role-{{ member.member_role }}">{% if member.avatar_path %}<img src="{{ member.avatar_path if member.avatar_path.startswith('http') else url_for('static', filename=member.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (member.nickname or member.full_name)[0] }}</span><div class="trip-member-info"><b>{{ member.nickname or member.full_name }}{% if member.user_id == session.user_id %}<em>（你）</em>{% endif %}</b><span class="role-badge role-{{ member.member_role }}">{{ role_labels[member.member_role] }}</span></div></div>{% if is_owner and member.member_role != 'owner' %}<div class="trip-member-actions"><form method="post" action="{{ url_for('member.update_member_role', trip_id=trip.trip_id, member_user_id=member.user_id) }}"><select name="member_role" onchange="this.form.submit()" aria-label="調整 {{ member.nickname or member.full_name }} 的權限"><option value="editor" {{ 'selected' if member.member_role=='editor' else '' }}>共同編輯者</option><option value="viewer" {{ 'selected' if member.member_role=='viewer' else '' }}>查看者</option></select></form><form method="post" action="{{ url_for('member.remove_member', trip_id=trip.trip_id, member_user_id=member.user_id) }}" onsubmit="return confirm('確定要把這位成員移出行程嗎？')"><button class="trip-member-remove" type="submit">移除</button></form></div>{% endif %}</li>{% endfor %}</ul>{% if is_owner and pending_invitations %}<div class="trip-member-pending"><small>待回覆的邀請</small>{% for inv in pending_invitations %}<div class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar pending">{% if inv.avatar_path %}<img src="{{ inv.avatar_path if inv.avatar_path.startswith('http') else url_for('static', filename=inv.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (inv.invitee_nickname or inv.invitee_name)[0] }}</span><div class="trip-member-info"><b>{{ inv.invitee_nickname or inv.invitee_name }}</b><span class="role-badge pending">{{ {'editor':'共同編輯者','viewer':'查看者'}.get(inv.assigned_role, inv.assigned_role) }}・等待回覆</span>{% if inv.expires_at %}<small>截止 {{ inv.expires_at.strftime('%Y-%m-%d %H:%M') }}</small>{% endif %}</div></div><div class="trip-member-actions"><form method="post" action="{{ url_for('member.cancel_invitation', trip_id=trip.trip_id, invitation_id=inv.invitation_id) }}"><button class="trip-member-remove" type="submit">取消邀請</button></form></div></div>{% endfor %}</div>{% endif %}{% if is_owner and pending_requests %}<div class="trip-member-pending"><small>待審核的加入申請</small>{% for req in pending_requests %}<div class="trip-member"><div class="trip-member-main"><span class="trip-member-avatar pending">{% if req.avatar_path %}<img src="{{ req.avatar_path if req.avatar_path.startswith('http') else url_for('static', filename=req.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (req.nickname or req.full_name)[0] }}</span><div class="trip-member-info"><b>{{ req.nickname or req.full_name }}</b><span class="role-badge pending">想加入這個行程</span></div></div><div class="trip-member-actions"><form method="post" action="{{ url_for('member.approve_trip_request', trip_id=trip.trip_id, member_user_id=req.user_id) }}"><button class="member-btn primary small" type="submit">核准</button></form><form method="post" action="{{ url_for('member.reject_trip_request', trip_id=trip.trip_id, member_user_id=req.user_id) }}"><button class="trip-member-remove" type="submit">婉拒</button></form></div></div>{% endfor %}</div>{% endif %}{% if is_owner %}<details class="invite-details"><summary>＋ 邀請旅伴</summary><form method="post" action="{{ url_for('member.invite_member', trip_id=trip.trip_id) }}"><input name="username" required placeholder="輸入會員帳號"><select name="assigned_role"><option value="editor">共同編輯者</option><option value="viewer">查看者</option></select><label>邀請截止日期（選填）<input type="datetime-local" name="expires_at"></label><button class="member-btn primary small">送出邀請</button></form></details>{% endif %}{% if is_owner %}<details class="invite-details"><summary>🔗 邀請連結</summary>{% if invite_link %}<p class="form-hint">複製連結分享給旅伴，對方登入後即可以「{{ '共同編輯者' if invite_link.assigned_role == 'editor' else '查看者' }}」身分加入，連結可以重複使用。</p>{% set invite_url = public_url('member.accept_invite_link', token=invite_link.invite_token) %}<input type="text" class="invite-link-input" readonly value="{{ invite_url }}" onclick="this.select()">{% set share_text = '一起去「' ~ trip.trip_name ~ '」吧！🧳
 ' ~ trip.start_date.strftime('%m/%d') ~ ' – ' ~ trip.end_date.strftime('%m/%d') ~ '・' ~ trip.city ~ '
 點連結加入行程：' ~ invite_url %}{# 手機用 line.me/R/share 直接打開 LINE App；電腦版 LINE 不支援這種連結，改開 LINE 官方網頁分享視窗（data-desktop-href，由下方 script 切換） #}{% set share_desktop_text = '一起去「' ~ trip.trip_name ~ '」吧！🧳
 ' ~ trip.start_date.strftime('%m/%d') ~ ' – ' ~ trip.end_date.strftime('%m/%d') ~ '・' ~ trip.city ~ '
-點連結加入行程：' %}<a class="member-btn line-share-btn small" href="https://line.me/R/share?text={{ share_text|urlencode }}" data-desktop-href="https://social-plugins.line.me/lineit/share?url={{ invite_url|urlencode }}&amp;text={{ share_desktop_text|urlencode }}" target="_blank" rel="noopener">用 LINE 分享邀請</a>{% if invite_link.expires_at %}<p class="form-hint">截止時間：{{ invite_link.expires_at.strftime('%Y-%m-%d %H:%M') }}</p>{% endif %}<form method="post" action="{{ url_for('member.close_invite_link', trip_id=trip.trip_id, invitation_id=invite_link.invitation_id) }}" onsubmit="return confirm('確定要關閉這個邀請連結嗎？舊連結將無法再加入行程。')"><button class="member-btn ghost small">關閉這個連結</button></form>{% else %}<form method="post" action="{{ url_for('member.create_invite_link', trip_id=trip.trip_id) }}"><select name="assigned_role"><option value="editor">共同編輯者</option><option value="viewer">查看者</option></select><label>連結截止日期（選填）<input type="datetime-local" name="expires_at"></label><button class="member-btn primary small">產生邀請連結</button></form>{% endif %}</details>{% endif %}</section><section class="side-card"><h3>旅程狀態</h3><p><b>{{ {'planning':'規劃中','upcoming':'即將出發','completed':'已完成','cancelled':'已取消'}[trip.status] }}</b></p><p>{{ trip.people_count }} 人旅程 · {{ {'private':'私人','public':'公開','link_only':'連結限定'}[trip.visibility] }}</p></section></aside></div>
+點連結加入行程：' %}<a class="member-btn line-share-btn small" href="https://line.me/R/share?text={{ share_text|urlencode }}" data-desktop-href="https://social-plugins.line.me/lineit/share?url={{ invite_url|urlencode }}&amp;text={{ share_desktop_text|urlencode }}" target="_blank" rel="noopener">用 LINE 分享邀請</a>{% if invite_link.expires_at %}<p class="form-hint">截止時間：{{ invite_link.expires_at.strftime('%Y-%m-%d %H:%M') }}</p>{% endif %}<form method="post" action="{{ url_for('member.close_invite_link', trip_id=trip.trip_id, invitation_id=invite_link.invitation_id) }}" onsubmit="return confirm('確定要關閉這個邀請連結嗎？舊連結將無法再加入行程。')"><button class="member-btn ghost small">關閉這個連結</button></form>{% else %}<form method="post" action="{{ url_for('member.create_invite_link', trip_id=trip.trip_id) }}"><select name="assigned_role"><option value="editor">共同編輯者</option><option value="viewer">查看者</option></select><label>連結截止日期（選填）<input type="datetime-local" name="expires_at"></label><button class="member-btn primary small">產生邀請連結</button></form>{% endif %}</details>{% endif %}</section><section class="side-card"><h3>旅程狀態</h3><p><b>{{ {'planning':'規劃中','upcoming':'即將出發','completed':'已完成','cancelled':'已取消'}[trip.status] }}</b></p><p>{{ trip.people_count }} 人旅程 · {{ {'private':'私人','public':'公開','link_only':'連結限定'}[trip.visibility] }}</p></section></aside><button type="button" class="trip-side-reopen" data-trip-side-toggle aria-controls="tripSide" aria-expanded="false" title="展開右側欄（旅伴、旅程狀態）"><span class="reopen-chevron" aria-hidden="true"></span><span class="reopen-avatars" aria-hidden="true">{% for m in members[:3] %}<i class="trip-member-avatar role-{{ m.member_role }}">{% if m.avatar_path %}<img src="{{ m.avatar_path if m.avatar_path.startswith('http') else url_for('static', filename=m.avatar_path) }}" alt="" onerror="this.remove()">{% endif %}{{ (m.nickname or m.full_name)[0] }}</i>{% endfor %}</span><b>旅伴</b><small>{{ members|length }} 人</small></button></div>
 {% if is_owner %}<section class="panel trip-danger-zone"><div><p class="eyebrow">DANGER ZONE</p><h2>刪除行程</h2><p>刪除後行程會先移到「我的旅程」的「最近刪除」，30 天內都可以復原；期間所有旅伴都看不到這個行程。</p></div><form method="post" action="{{ url_for('member.delete_trip', trip_id=trip.trip_id) }}" onsubmit="return confirm('確定要刪除這個行程嗎？30 天內可以在「最近刪除」復原。')"><button class="member-btn danger" type="submit">刪除這個行程</button></form></section>{% endif %}
 {% if can_edit %}
 {% for t in ['attraction', 'restaurant', 'accommodation'] %}<datalist id="place-list-{{ t }}">{% for p in place_options[t] %}<option value="{{ p.name }}">{{ p.address }}</option>{% endfor %}</datalist>{% endfor %}
@@ -903,50 +915,220 @@
         document.addEventListener('dragend', function () { scrollStep = 0; });
     })();
 
-    // 行程地圖：把有座標的景點依目前排序連成路線，不同天用不同顏色區分
+    // 行程地圖：把有座標的地點依目前排序連成路線，不同天用不同顏色；前一天最後一站用虛線接到下一天第一站。
+    // 右上角的日期可以點：只看某一天，或看全部。
+    // 有設定 Google 地圖金鑰就用 Google 地圖；沒有金鑰或 Google 載入失敗時，改用 OpenStreetMap（Leaflet）。
     (function () {
         var mapEl = document.getElementById('itineraryMap');
-        if (!mapEl || typeof L === 'undefined') return;
+        if (!mapEl) return;
         var dayColors = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'];
-        var map = L.map(mapEl).setView([23.6978, 120.9605], 7);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-            maxZoom: 19
-        }).addTo(map);
+        function esc(text) { var d = document.createElement('div'); d.textContent = text == null ? '' : String(text); return d.innerHTML; }
 
-        var bounds = [];
-        var dayIndex = -1;
+        // 先把每天的站點整理好，兩種地圖共用。沒有座標但有具體地址的地點（例如行程助理從 Google 加入的餐廳）先記下要找的文字，
+        // 畫地圖前用 Google 地點搜尋補上位置；找過的結果存在這台裝置的瀏覽器，下次不用再查。
+        var FIND_KEY = 'itineraryPlaceLoc:', FIND_DAYS = 30, FIND_LIMIT = 20;
+        function cached(query) {
+            try {
+                var hit = JSON.parse(localStorage.getItem(FIND_KEY + query) || 'null');
+                if (hit && Date.now() - hit.at < FIND_DAYS * 864e5) return hit;
+            } catch (e) {}
+            return null;
+        }
+        function remember(query, loc) { try { localStorage.setItem(FIND_KEY + query, JSON.stringify({ at: Date.now(), lat: loc && loc.lat, lng: loc && loc.lng, none: !loc })); } catch (e) {} }
+        var groups = [];
         document.querySelectorAll('.itinerary-day-group').forEach(function (group) {
-            dayIndex++;
-            var color = dayColors[dayIndex % dayColors.length];
-            var points = [];
-            var order = 0;
-            group.querySelectorAll('.itinerary-item[data-lat][data-lng]').forEach(function (item) {
-                order++;
+            var stops = [];
+            group.querySelectorAll('.itinerary-item[data-lat][data-lng], .itinerary-item[data-find]').forEach(function (item) {
+                var title = item.dataset.title || '';
+                if (item.dataset.find) {
+                    var hit = cached(item.dataset.find);
+                    if (hit && hit.none) return;
+                    stops.push(hit ? { lat: hit.lat, lng: hit.lng, title: title, found: true } : { find: item.dataset.find, title: title });
+                    return;
+                }
                 var lat = parseFloat(item.dataset.lat), lng = parseFloat(item.dataset.lng);
-                if (isNaN(lat) || isNaN(lng)) return;
-                points.push([lat, lng]);
-                bounds.push([lat, lng]);
-                var marker = L.circleMarker([lat, lng], {
-                    radius: 11, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1
-                }).addTo(map);
-                marker.bindTooltip(String(order), { permanent: true, direction: 'center', className: 'itinerary-map-marker-label' });
-                marker.bindPopup('<b>' + (item.dataset.title || '') + '</b>');
+                if (!isNaN(lat) && !isNaN(lng)) stops.push({ lat: lat, lng: lng, title: title });
             });
-            if (points.length > 1) L.polyline(points, { color: color, weight: 3, opacity: .75 }).addTo(map);
+            groups.push({ date: group.dataset.date || '', stops: stops });
         });
-
-        if (bounds.length > 0) {
-            map.fitBounds(bounds, { padding: [30, 30] });
-        } else {
+        var days = [];
+        function buildDays() {  // 只留下有位置的站點
+            days = [];
+            groups.forEach(function (group) {
+                var stops = group.stops.filter(function (stop) { return !stop.find; });
+                if (!stops.length) return;
+                days.push({ label: group.date ? group.date.slice(5).replace('-', '/') : '第 ' + (days.length + 1) + ' 天',
+                            color: dayColors[days.length % dayColors.length], stops: stops });
+            });
+            return days.length > 0;
+        }
+        function showEmpty() {
             var pane = mapEl.closest('[data-side-pane]') || mapEl.closest('.itinerary-map-col');  // 只換掉地圖分頁，不要蓋掉行程助理
             if (pane) pane.innerHTML = '<p class="muted">目前的行程項目還沒有座標資料，無法顯示在地圖上。</p>';
         }
-        // 地圖放在分頁裡，一開始可能是隱藏的：切到地圖分頁時重新計算大小並對準路線
-        window.refreshItineraryMap = function () {
-            map.invalidateSize();
-            if (bounds.length > 0) map.fitBounds(bounds, { padding: [30, 30] });
-        };
+        // 用 Google 地點搜尋補上還沒有位置的站點；最多查 FIND_LIMIT 個，查不到的就不畫
+        function findMissing(done) {
+            var pending = [];
+            groups.forEach(function (group) { group.stops.forEach(function (stop) { if (stop.find) pending.push(stop); }); });
+            if (!pending.length) { done(); return; }
+            google.maps.importLibrary('places').then(function (lib) {
+                var jobs = pending.slice(0, FIND_LIMIT).map(function (stop) {
+                    return lib.Place.searchByText({ textQuery: stop.find, fields: ['location'], maxResultCount: 1, language: 'zh-TW', region: 'tw' })
+                        .then(function (res) {
+                            var place = res.places && res.places[0];
+                            var loc = place && place.location ? { lat: place.location.lat(), lng: place.location.lng() } : null;
+                            remember(stop.find, loc);
+                            if (loc) { stop.lat = loc.lat; stop.lng = loc.lng; stop.found = true; delete stop.find; }
+                        })
+                        .catch(function () {});  // 這一站查不到就略過，不影響其他站
+                });
+                return Promise.all(jobs);
+            }).catch(function () {}).then(function () {
+                groups.forEach(function (group) { group.stops = group.stops.filter(function (stop) { return !stop.find; }); });
+                done();
+            });
+        }
+        var selected = null;  // null＝全部；數字＝只看那一天
+        function popupHtml(day, index, stop) {
+            return '<small style="color:' + day.color + ';font-weight:700">' + esc(day.label) + ' 第 ' + (index + 1) + ' 站</small><br><b>' + esc(stop.title) + '</b>'
+                + (stop.found ? '<br><small style="color:#708284">依地址在 Google 地圖找到的位置</small>' : '');
+        }
+        // 對照表：每一天都是一個按鈕
+        function buildLegend(box, onPick) {
+            box.className = 'itinerary-map-legend';
+            box.innerHTML = (days.length > 1 ? '<button type="button" data-map-day="all"><i class="is-all"></i>全部<em>' + days.length + ' 天</em></button>' : '')
+                + days.map(function (d, index) {
+                    return '<button type="button" data-map-day="' + index + '"><i style="background:' + d.color + '"></i>' + esc(d.label) + '<em>' + d.stops.length + ' 站</em></button>';
+                }).join('')
+                + (days.length > 1 ? '<span class="is-link" data-map-link-note><i></i>跨天移動</span>' : '');
+            box.addEventListener('click', function (event) {
+                var button = event.target.closest('[data-map-day]');
+                if (!button) return;
+                onPick(button.dataset.mapDay === 'all' ? null : Number(button.dataset.mapDay));
+            });
+            function sync() {
+                box.querySelectorAll('[data-map-day]').forEach(function (button) {
+                    var on = button.dataset.mapDay === (selected === null ? 'all' : String(selected));
+                    button.classList.toggle('is-active', on);
+                    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+                var note = box.querySelector('[data-map-link-note]');
+                if (note) note.hidden = selected !== null;
+            }
+            sync();
+            return sync;
+        }
+
+        function drawLeaflet() {
+            if (typeof L === 'undefined') return;
+            if (!buildDays()) { showEmpty(); return; }  // 備用地圖不能查地址，只用已經有位置的站點
+            mapEl.innerHTML = '';
+            var map = L.map(mapEl).setView([23.6978, 120.9605], 7);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19
+            }).addTo(map);
+            var layers = [], links = L.layerGroup().addTo(map), lastPoint = null;
+            days.forEach(function (day) {
+                var layer = L.layerGroup().addTo(map);
+                var points = day.stops.map(function (stop, index) {
+                    var marker = L.circleMarker([stop.lat, stop.lng], { radius: 11, color: '#fff', weight: 2, fillColor: day.color, fillOpacity: 1 }).addTo(layer);
+                    marker.bindTooltip(String(index + 1), { permanent: true, direction: 'center', className: 'itinerary-map-marker-label' });
+                    marker.bindPopup(popupHtml(day, index, stop));
+                    return [stop.lat, stop.lng];
+                });
+                if (lastPoint) L.polyline([lastPoint, points[0]], { color: '#8FA3A6', weight: 2, opacity: .8, dashArray: '6 6' }).addTo(links);
+                if (points.length > 1) L.polyline(points, { color: day.color, weight: 4, opacity: .8 }).addTo(layer);
+                lastPoint = points[points.length - 1];
+                layers.push({ layer: layer, points: points });
+            });
+            var syncLegend = function () {};
+            function fit() {
+                var points = selected === null ? [].concat.apply([], layers.map(function (l) { return l.points; })) : layers[selected].points;
+                if (points.length === 1) map.setView(points[0], 15); else map.fitBounds(points, { padding: [30, 30] });
+            }
+            function pick(index) {
+                selected = index;
+                layers.forEach(function (l, i) { if (index === null || i === index) l.layer.addTo(map); else map.removeLayer(l.layer); });
+                if (index === null) links.addTo(map); else map.removeLayer(links);
+                syncLegend(); fit();
+            }
+            var legend = L.control({ position: 'topright' });
+            legend.onAdd = function () {
+                var box = L.DomUtil.create('div');
+                syncLegend = buildLegend(box, pick);
+                L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
+                return box;
+            };
+            legend.addTo(map);
+            fit();
+            window.refreshItineraryMap = function () { map.invalidateSize(); fit(); };
+        }
+
+        function drawGoogle() {
+            var g = google.maps;
+            if (!buildDays()) { showEmpty(); return; }
+            mapEl.innerHTML = '';
+            var map = new g.Map(mapEl, { center: { lat: 23.6978, lng: 120.9605 }, zoom: 7, mapTypeControl: false,
+                                         streetViewControl: false, fullscreenControl: true, clickableIcons: false });
+            var info = new g.InfoWindow(), layers = [], links = [], lastPoint = null;
+            days.forEach(function (day) {
+                var overlays = [];
+                var path = day.stops.map(function (stop, index) {
+                    var position = { lat: stop.lat, lng: stop.lng };
+                    var marker = new g.Marker({
+                        position: position, map: map, title: stop.title, zIndex: 10,
+                        label: { text: String(index + 1), color: '#fff', fontSize: '12px', fontWeight: '700' },
+                        icon: { path: g.SymbolPath.CIRCLE, scale: 12, fillColor: day.color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
+                    });
+                    marker.addListener('click', function () { info.setContent(popupHtml(day, index, stop)); info.open({ map: map, anchor: marker }); });
+                    overlays.push(marker);
+                    return position;
+                });
+                if (lastPoint) {
+                    links.push(new g.Polyline({ map: map, path: [lastPoint, path[0]], strokeOpacity: 0,
+                        icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: .8, strokeColor: '#8FA3A6', scale: 2 }, offset: '0', repeat: '12px' }] }));
+                }
+                if (path.length > 1) overlays.push(new g.Polyline({ map: map, path: path, strokeColor: day.color, strokeOpacity: .85, strokeWeight: 4 }));
+                lastPoint = path[path.length - 1];
+                layers.push({ overlays: overlays, path: path });
+            });
+            function fit() {
+                var path = selected === null ? [].concat.apply([], layers.map(function (l) { return l.path; })) : layers[selected].path;
+                if (path.length === 1) { map.setCenter(path[0]); map.setZoom(15); return; }
+                var bounds = new g.LatLngBounds();
+                path.forEach(function (p) { bounds.extend(p); });
+                map.fitBounds(bounds, 40);
+            }
+            var legend = document.createElement('div');
+            var syncLegend = buildLegend(legend, function (index) {
+                selected = index;
+                info.close();
+                layers.forEach(function (l, i) {
+                    var show = index === null || i === index;
+                    l.overlays.forEach(function (o) { o.setMap(show ? map : null); });
+                });
+                links.forEach(function (line) { line.setMap(index === null ? map : null); });
+                syncLegend(); fit();
+            });
+            legend.classList.add('is-google');
+            map.controls[g.ControlPosition.TOP_RIGHT].push(legend);
+            fit();
+            window.refreshItineraryMap = function () { g.event.trigger(map, 'resize'); fit(); };
+        }
+
+        var hasStops = groups.some(function (group) { return group.stops.length; });
+        if (!hasStops) { showEmpty(); return; }
+        var key = mapEl.dataset.googleKey;
+        if (!key) { drawLeaflet(); return; }
+        var fellBack = false;
+        function fallback() { if (fellBack) return; fellBack = true; drawLeaflet(); }
+        window.gm_authFailure = fallback;  // 金鑰無效或沒開 Maps JavaScript API 時，Google 會呼叫這個函式
+        window.initItineraryGoogleMap = function () { findMissing(function () { try { drawGoogle(); } catch (e) { fallback(); } }); };
+        var script = document.createElement('script');
+        script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&callback=initItineraryGoogleMap&language=zh-TW&region=TW&loading=async';
+        script.async = true;
+        script.onerror = fallback;  // 網路不通、被擋
+        document.head.appendChild(script);
     })();
 
     // 時間模式：指定時段／整天／只填開始／只填結束，依選擇顯示或隱藏開始、結束時間欄位
@@ -1133,4 +1315,78 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/smart-trip.js') }}" data-preview-url="{{ url_for('member.smart_schedule_preview', trip_id=trip.trip_id) }}" data-apply-url="{{ url_for('member.smart_schedule_apply', trip_id=trip.trip_id) }}" defer></script>
+<script>
+(function () {  // 右側欄（旅伴、旅程狀態）可以往右收起來，讓行程內容變寬；記住上次的狀態，從 #members 連結進來時自動展開
+    var layout = document.querySelector('.trip-layout');
+    var buttons = document.querySelectorAll('[data-trip-side-toggle]');
+    if (!layout || !buttons.length) return;
+    var KEY = 'tripSideCollapsed';
+    function set(collapsed, remember) {
+        layout.classList.toggle('is-side-collapsed', collapsed);
+        buttons.forEach(function (b) { b.setAttribute('aria-expanded', collapsed ? 'false' : 'true'); });
+        if (remember) { try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch (e) {} }
+        if (window.refreshItineraryMap) setTimeout(window.refreshItineraryMap, 60);  // 地圖寬度變了要重新計算
+    }
+    var saved = false;
+    try { saved = localStorage.getItem(KEY) === '1'; } catch (e) {}
+    set(saved && location.hash !== '#members', false);
+    buttons.forEach(function (b) { b.addEventListener('click', function () { set(!layout.classList.contains('is-side-collapsed'), true); }); });
+    window.addEventListener('hashchange', function () { if (location.hash === '#members') set(false, false); });
+})();
+document.querySelectorAll('[data-goto-preferences]').forEach(function (link) {  // 「去填旅遊偏好」：切到旅伴偏好分頁
+    link.addEventListener('click', function (event) {
+        if (!window.openTripTab) return;
+        event.preventDefault(); window.openTripTab('preferences');
+        document.getElementById('preferences').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+});
+(function () {  // 量上方分頁列的實際高度，讓右側欄剛好黏在它下面（分頁列換行時高度會變）
+    var nav = document.querySelector('.trip-section-nav');
+    if (!nav) return;
+    function sync() { document.documentElement.style.setProperty('--trip-section-nav-h', nav.offsetHeight + 'px'); }
+    sync(); window.addEventListener('resize', sync);
+})();
+(function () {  // 偏好行程：勾選想加入的項目；「全選這天」一次勾整天；按鈕顯示勾了幾個
+    var form = document.querySelector('[data-pref-plan-form]');
+    if (!form) return;
+    var submit = form.querySelector('[data-plan-submit]');
+    function boxes(scope) { return Array.prototype.slice.call((scope || form).querySelectorAll('input[name="pick"]')); }
+    function refresh() {
+        boxes().forEach(function (b) { b.closest('.pref-plan-item').classList.toggle('is-picked', b.checked); });  // 選取的項目加底色
+        var count = boxes().filter(function (b) { return b.checked; }).length;
+        if (submit) {
+            submit.disabled = count === 0;
+            submit.textContent = count ? '加入勾選的 ' + count + ' 個項目' : '勾選想去的地方，再加入每日行程';
+        }
+        form.querySelectorAll('[data-plan-day]').forEach(function (day) {
+            var dayBoxes = boxes(day), toggle = day.querySelector('[data-plan-day-toggle]');
+            if (toggle) toggle.textContent = dayBoxes.length && dayBoxes.every(function (b) { return b.checked; }) ? '取消這天' : '全選這天';
+        });
+    }
+    form.addEventListener('change', refresh);
+    form.querySelectorAll('[data-plan-day-toggle]').forEach(function (toggle) {
+        toggle.addEventListener('click', function () {
+            var dayBoxes = boxes(toggle.closest('[data-plan-day]'));
+            var allOn = dayBoxes.every(function (b) { return b.checked; });
+            dayBoxes.forEach(function (b) { b.checked = !allOn; });
+            refresh();
+        });
+    });
+    form.addEventListener('submit', function (event) {
+        var count = boxes().filter(function (b) { return b.checked; }).length;
+        if (!count || !confirm('要把勾選的 ' + count + ' 個項目加入每日行程嗎？原本的項目不會被改動。')) event.preventDefault();
+    });
+    refresh();
+})();
+(function () {  // 存好旅伴偏好後（網址帶 side=prefplan）：右側直接打開「偏好行程」分頁
+    var params = new URLSearchParams(location.search);
+    if (params.get('side') !== 'prefplan') return;
+    try { localStorage.setItem('tripSideTab', 'prefplan'); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.hash);
+    document.addEventListener('DOMContentLoaded', function () {
+        var tab = document.querySelector('[data-side-tab="prefplan"]');
+        if (tab) { tab.click(); tab.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    });
+})();
+</script>
 {% endblock %}

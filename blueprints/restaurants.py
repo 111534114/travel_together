@@ -6,6 +6,7 @@ from flask import Blueprint, flash, jsonify, redirect, render_template, request,
 
 from activity_log import log_action  # 匯入操作紀錄共用函式
 from auth import login_required  # 匯入登入/角色檢查裝飾器
+from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS  # 匯入國家 -> 大洲對照表，給篩選列的大洲下拉選單用
 from db import get_db_connection  # 匯入取得資料庫連線的函式
 from google_places import (  # 匯入 Google Places API 相關函式
     MAX_SEARCH_RESULTS,  # 單一關鍵字搜尋最多能拿到的筆數上限(Google 本身的限制)
@@ -27,6 +28,7 @@ from utils import (  # 匯入圖片、下拉選單、CSV 匯入匯出相關的�
     get_or_create_category,  # 依名稱找分類，找不到就自動新增
     get_or_create_city,  # 依名稱找城市，找不到就自動新增
     get_or_create_country,  # 依名稱找國家，找不到就自動新增
+    normalize_place_name,  # 異體字正規化，查大洲對照表前要先正規化名稱才對得起來
     save_image_from_url,  # 從網址下載圖片
     save_uploaded_image,  # 儲存上傳圖片
 )
@@ -81,12 +83,16 @@ def _parse_form(form_data):  # 定義內部函式：把表單資料解析成乾�
 
 def _load_options(cursor):  # 定義內部函式：一次取得新增/編輯表單需要的下拉選單資料
     cities = get_cities(cursor)  # 取得城市清單(已依國家、地區排序)
+    countries = get_countries(cursor)  # 取得國家清單
+    for country in countries:  # 幫每個國家標上所屬大洲，篩選列的「先選大洲再選國家」要用
+        country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
     return {
-        "countries": get_countries(cursor),  # 國家清單
+        "countries": countries,  # 國家清單(含大洲分類)
         "cities": cities,  # 城市清單
         "city_groups": group_cities_by_region(cities),  # 依國家、地區分組後的城市清單(給下拉選單分組顯示用)
         "categories": get_categories(cursor, "restaurant"),  # 餐廳分類清單
         "api_configured": is_configured(),  # 是否已設定 Google Places API 金鑰，決定要不要顯示查詢按鈕
+        "world_continents": WORLD_CONTINENTS,  # 大洲篩選下拉選單的顯示順序
     }
 
 
@@ -120,7 +126,7 @@ def list_restaurants():  # 定義餐廳列表頁函式
         flash("資料庫連線失敗", "error")  # 顯示錯誤提示
         return render_template(  # 回傳空清單頁面
             "content_admin/restaurants/list.html",
-            restaurants=[], countries=[], cities=[], categories=[],
+            restaurants=[], countries=[], cities=[], categories=[], world_continents=WORLD_CONTINENTS,
             keyword=keyword, country_id=country_id, city_id=city_id,
             category_id=category_id, status=status, sort=sort, page=1, total_pages=1, total=0
         )
@@ -199,9 +205,10 @@ def list_restaurants():  # 定義餐廳列表頁函式
     return render_template(  # 渲染餐廳列表頁面
         "content_admin/restaurants/list.html",
         restaurants=restaurants,  # 當頁餐廳清單
-        countries=options["countries"],  # 國家下拉選單資料
+        countries=options["countries"],  # 國家下拉選單資料(含大洲分類)
         cities=options["cities"],  # 城市下拉選單資料
         categories=options["categories"],  # 分類下拉選單資料
+        world_continents=options["world_continents"],  # 大洲篩選下拉選單的顯示順序
         keyword=keyword,  # 搜尋關鍵字(回填搜尋框)
         country_id=country_id,  # 國家篩選值(回填下拉選單)
         city_id=city_id,  # 城市篩選值(回填下拉選單)

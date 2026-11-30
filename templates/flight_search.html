@@ -33,7 +33,7 @@
         {% for d in date_strip %}
         <a class="date-strip-day {{ 'selected' if d.selected }}" href="{{ date_strip_link(d.depart, d['return']) }}">
           <span class="date-strip-label">{{ d.label }}</span>
-          {% if d.price %}<span class="date-strip-price"{% if d.estimated %} title="這組日期暫時查不到確切報價，這是依附近日期或單程票推算的約略價，實際請以搜尋結果為準"{% endif %}>{% if d.estimated %}約 {% endif %}TWD{{ '{:,.0f}'.format(d.price) }}</span>{% else %}<span class="date-strip-price" style="color: var(--muted); font-weight: 500;">暫無報價</span>{% endif %}
+          {% if d.price %}<span class="date-strip-price"{% if d.estimated %} title="這組日期暫時查不到確切報價，這是依附近日期或單程票推算的約略價，實際請以搜尋結果為準"{% endif %}>{% if d.estimated %}約 {% endif %}TWD{{ '{:,.0f}'.format(d.price) }}</span>{% endif %}
         </a>
         {% endfor %}
       </div>
@@ -82,7 +82,8 @@
             <div class="empty empty-state">
               <b class="empty-title">查無搜尋結果！</b>
               <p>{{ origin or '任意出發地' }} → {{ destination or '任意目的地' }}{% if depart_date %}・{{ depart_date }}{% endif %}</p>
-              <p>請試著變更旅遊日期，或換一個出發地、目的地再搜尋一次。{% if not using_live_data %}目前沒有即時報價資料，只顯示站內收錄的固定班表。{% endif %}</p>
+              <p>請試著變更旅遊日期，或換一個出發地、目的地再搜尋一次。</p>
+              {% if not using_live_data %}<p class="empty-live-note"><b>即時報價暫時查不到</b>(可能是網路逾時或查詢額度用完)，這不代表沒有這條航線，目前只顯示站內收錄的固定班表。請稍後再試一次：<a href="{{ request.full_path }}">重新查詢</a></p>{% endif %}
               <a class="empty-clear" href="{{ url_for('visitor_flight_search') }}">清除設定</a>
             </div>
           {% endfor %}

@@ -5,6 +5,7 @@
 
     var me = Number(root.dataset.me);
     var tripCurrency = root.dataset.tripCurrency;
+    var zeroDecimalCurrencies = (root.dataset.zeroDecimal || '').split(',').filter(Boolean);
     var rates = {};
     try { rates = JSON.parse(root.dataset.rates || '{}'); } catch (e) { rates = {}; }
     var saveUrl = root.dataset.saveUrl;
@@ -51,7 +52,17 @@
         return amount / rates[code] * rates[tripCurrency];
     }
 
+    function applyAmountStep() {
+        var isZeroDecimal = zeroDecimalCurrencies.indexOf(currencySelect.value) !== -1;
+        amountInput.step = isZeroDecimal ? '1' : '0.01';
+        amountInput.min = isZeroDecimal ? '1' : '0.01';
+        if (isZeroDecimal && amountInput.value && amountInput.value.indexOf('.') !== -1) {
+            amountInput.value = String(Math.round(parseFloat(amountInput.value)) || '');
+        }
+    }
+
     function refreshHints() {
+        applyAmountStep();
         var amount = parseFloat(amountInput.value) || 0;
         var code = currencySelect.value;
         var converted = toTrip(amount, code);

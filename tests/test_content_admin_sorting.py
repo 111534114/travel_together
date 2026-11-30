@@ -16,7 +16,7 @@ class ContentAdminSortingTests(unittest.TestCase):
         cursor.fetchall.return_value = []
         connection = MagicMock()
         connection.cursor.return_value = cursor
-        options = {"countries": [], "cities": [], "categories": []}
+        options = {"countries": [], "cities": [], "categories": [], "world_continents": []}
         with patch("content_admin_permissions.content_admin_can", return_value=True), \
              patch.dict(app.jinja_env.globals, {"content_admin_can": lambda *_args: True}), \
              patch(f"blueprints.{module}.get_db_connection", return_value=connection), \

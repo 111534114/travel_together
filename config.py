@@ -21,6 +21,9 @@ FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
 # 請在專案根目錄建立 .env 檔案，寫入一行：GOOGLE_MAPS_API_KEY=你的金鑰
 # .env 已經被 .gitignore 排除，不會被提交到 GitHub
 GOOGLE_MAPS_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+# 行程頁地圖用的金鑰會出現在網頁原始碼裡，建議另外建一把只開「Maps JavaScript API」、並限制網站網址(HTTP referrer)的金鑰：
+# GOOGLE_MAPS_BROWSER_KEY=你的瀏覽器金鑰；沒有設定時先沿用 GOOGLE_MAPS_API_KEY。
+GOOGLE_MAPS_BROWSER_KEY = os.environ.get("GOOGLE_MAPS_BROWSER_KEY", "") or GOOGLE_MAPS_API_KEY
 
 # Claude API(Anthropic)金鑰，用來提供 AI 助理對話功能
 # 請在 .env 檔案裡新增一行：ANTHROPIC_API_KEY=你的金鑰

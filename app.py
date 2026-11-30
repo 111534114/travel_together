@@ -7,7 +7,7 @@ import re  # 匯入正規表示式模組，用來驗證註冊欄位格式
 import secrets  # 匯入 secrets 模組，用來產生忘記密碼用的隨機 token
 from urllib.parse import quote, unquote_plus, urlsplit # SerpApi 表單資料解碼與公開 OAuth 網址判斷
 from booking_search import (
-    TRAIN_TYPE_LABELS, apply_facets, apply_time_band, apply_value_range, booking_bp, facet_options,
+    AIRCRAFT_ORDER, TRAIN_TYPE_LABELS, apply_facets, apply_time_band, apply_value_range, booking_bp, facet_options,
     filter_prices, mark_saved_live_trains, price_buckets, price_range, time_band_options, value_range,
 )
 import continents  # 洲名 → 國家清單
@@ -29,7 +29,7 @@ import pending_actions  # 訪客按的收藏／加入行程／上傳照片：登
 from blueprints.attractions import attractions_bp  # 匯入景點管理的藍圖(Blueprint)
 from blueprints.restaurants import restaurants_bp  # 匯入餐廳管理的藍圖
 from blueprints.accommodations import accommodations_bp  # 匯入住宿管理的藍圖
-from blueprints.locations import locations_bp  # 匯入國家/城市管理的藍圖
+from blueprints.locations import locations_bp, COUNTRY_CONTINENT, WORLD_CONTINENTS  # 匯入國家/城市管理的藍圖，以及國家 -> 大洲對照表
 from blueprints.categories import categories_bp  # 匯入分類管理的藍圖
 from blueprints.proposals import proposals_bp  # 匯入會員提案審核的藍圖
 from blueprints.ai_data import ai_data_bp  # 匯入 AI 使用資料維護的藍圖
@@ -48,7 +48,7 @@ from blueprints.trip_assistant import trip_assistant_bp  # 匯入行程助理(�
 from blueprints.home_banners import fetch_active_banners, home_banners_bp  # 匯入首頁輪播圖(跑馬燈)後台與首頁查詢
 from activity_log import ACTION_LABELS, log_action
 from mailer import send_password_reset_email  # 匯入忘記密碼重設信的寄送函式
-from utils import google_maps_url, google_maps_embed_url, format_hm, friend_group_feature_enabled, get_cities  # 匯入組 Google 地圖連結/嵌入縮圖地圖、格式化 TIME 欄位、查交友揪團總開關的共用函式，註冊成樣板全域函式讓所有頁面都能直接呼叫
+from utils import google_maps_url, google_maps_embed_url, format_hm, friend_group_feature_enabled, get_cities, normalize_place_name  # 匯入組 Google 地圖連結/嵌入縮圖地圖、格式化 TIME 欄位、查交友揪團總開關的共用函式，註冊成樣板全域函式讓所有頁面都能直接呼叫
 import weather  # 匯入中央氣象署天氣預報模組(訪客頁面「目的地天氣」功能用)
 import amadeus_client  # 匯入 Amadeus 機票比價 API 模組(機票搜尋的真實即時報價，備用資料來源)
 import serpapi_flights  # 匯入 SerpApi 的 Google Flights 模組(機票搜尋的真實即時報價，優先資料來源)
@@ -764,6 +764,8 @@ def _db_hotel_card(row, nights):
 
 
 def _render_live_hotels(hotels, destination, checkin, checkout, guests, nights, next_page_token, party, source="live", live_failed=False, stay_too_long=False):
+    if source == "live":
+        hotels = [h for h in hotels if (h.get("price") or 0) > 0]  # 沒有價格(Google 沒給報價、當天客滿)的住宿不列出，不要顯示一堆沒價格的項目
     star_facets = _hotel_facet(hotels, "star", lambda v: f"{v} 星級", sort_key=lambda o: -int(o["value"]))
     # 側邊欄不列「度假租屋」，只留「飯店」一個選項(結果裡有混到租屋時才有篩選意義)
     type_facets = [f for f in _hotel_facet(hotels, "property_type", lambda v: v) if f["value"] == "飯店"]
@@ -1150,7 +1152,7 @@ def visitor_flight_search():
     alliance_facets = facet_options(all_flights, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price")
     stops_facets = facet_options(all_flights, "stops_label", price_field="price")
     layover_city_facets = facet_options(all_flights, "layover_city", price_field="price")
-    aircraft_facets = facet_options(all_flights, "airplane_category", price_field="price")
+    aircraft_facets = facet_options(all_flights, "airplane_category", price_field="price", order=AIRCRAFT_ORDER)
     origin_airport_labels = {code: _airport_facet_label(code) for code in {r.get("origin_airport_code") for r in all_flights if r.get("origin_airport_code")}}
     destination_airport_labels = {code: _airport_facet_label(code) for code in {r.get("destination_airport_code") for r in all_flights if r.get("destination_airport_code")}}
     origin_airport_facets = facet_options(all_flights, "origin_airport_code", labels=origin_airport_labels, price_field="price")
@@ -1319,7 +1321,7 @@ def _flight_filtering(rows):
         alliance_facets=facet_options(rows, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price"),
         stops_facets=facet_options(rows, "stops_label", price_field="price"),
         layover_city_facets=facet_options(rows, "layover_city", price_field="price"),
-        aircraft_facets=facet_options(rows, "airplane_category", price_field="price"),
+        aircraft_facets=facet_options(rows, "airplane_category", price_field="price", order=AIRCRAFT_ORDER),
         origin_airport_facets=facet_options(rows, "origin_airport_code", labels=origin_labels, price_field="price"),
         destination_airport_facets=facet_options(rows, "destination_airport_code", labels=destination_labels, price_field="price"),
         duration_bounds=duration_bounds, layover_bounds=layover_bounds,
@@ -1501,7 +1503,7 @@ def visitor_multi_city_flight_search():
         alliance_facets=facet_options(all_rows, "alliance", labels=flight_links.ALLIANCE_NAMES, price_field="price"),
         stops_facets=facet_options(all_rows, "stops_label", price_field="price"),
         layover_city_facets=facet_options(all_rows, "layover_city", price_field="price"),
-        aircraft_facets=facet_options(all_rows, "airplane_category", price_field="price"),
+        aircraft_facets=facet_options(all_rows, "airplane_category", price_field="price", order=AIRCRAFT_ORDER),
         origin_airport_facets=facet_options(all_rows, "origin_airport_code", labels=origin_airport_labels, price_field="price"),
         destination_airport_facets=facet_options(all_rows, "destination_airport_code", labels=destination_airport_labels, price_field="price"),
         duration_bounds=duration_bounds,
@@ -3542,6 +3544,8 @@ def admin_statistics():
             attraction_totals.update(cursor.fetchone())
             cursor.execute("SELECT country_id, name FROM countries ORDER BY name")
             countries = cursor.fetchall()
+            for country in countries:  # 幫每個國家標上所屬大洲，篩選列的「先選大洲再選國家」要用
+                country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
             top_attractions = fetch_attraction_rankings(
                 cursor, limit=5, sort_by="favorites", favorites_only=True)
         finally:
@@ -3551,6 +3555,7 @@ def admin_statistics():
     return render_template("admin_statistics.html", totals=totals,
                            trip_statuses=trip_statuses, issue_statuses=issue_statuses,
                            countries=countries, taiwan_counties=TAIWAN_COUNTIES,
+                           world_continents=WORLD_CONTINENTS,
                            attraction_totals=attraction_totals, top_attractions=top_attractions,
                            attraction_chart_max=max(attraction_chart_max, 1))
 

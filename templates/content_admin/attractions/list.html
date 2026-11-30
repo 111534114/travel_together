@@ -12,10 +12,17 @@
 
         <input type="text" name="keyword" placeholder="搜尋景點名稱或地址" value="{{ keyword or '' }}">
 
+        <select id="filterContinentSelect">
+            <option value="">先選大洲</option>
+            {% for continent in world_continents %}
+                <option value="{{ continent }}">{{ continent }}</option>
+            {% endfor %}
+        </select>
+
         <select name="country_id" id="filterCountrySelect">
             <option value="">全部國家</option>
             {% for country in countries %}
-                <option value="{{ country.country_id }}" {{ 'selected' if country_id|string == country.country_id|string else '' }}>{{ country.name }}</option>
+                <option value="{{ country.country_id }}" data-continent="{{ country.continent }}" {{ 'selected' if country_id|string == country.country_id|string else '' }}>{{ country.name }}</option>
             {% endfor %}
         </select>
 
@@ -215,6 +222,34 @@
     }
     document.getElementById('filterCountrySelect').addEventListener('change', filterCitiesBySelectedCountry);
     document.addEventListener('DOMContentLoaded', filterCitiesBySelectedCountry);
+
+    // 篩選列：先選大洲，國家下拉只留下那個大洲底下的國家，不用在快200筆國家裡面找
+    (function () {
+        var continentSelect = document.getElementById('filterContinentSelect');
+        var countrySelect = document.getElementById('filterCountrySelect');
+        if (!countrySelect._allCountryNodes) countrySelect._allCountryNodes = Array.prototype.slice.call(countrySelect.children);
+
+        function filterCountriesBySelectedContinent() {
+            var continent = continentSelect.value;
+            var currentValue = countrySelect.value;
+            countrySelect.innerHTML = '';
+            countrySelect._allCountryNodes.forEach(function (node) {
+                if (!continent || !node.dataset.continent || node.dataset.continent === continent) countrySelect.appendChild(node);
+            });
+            var stillThere = Array.prototype.some.call(countrySelect.querySelectorAll('option'), function (o) { return o.value === currentValue; });
+            countrySelect.value = stillThere ? currentValue : '';
+            filterCitiesBySelectedCountry();
+        }
+        continentSelect.addEventListener('change', filterCountriesBySelectedContinent);
+
+        // 頁面一打開，如果網址已經帶著選好的國家(例如篩選後重新整理)，大洲下拉要自動對到那個國家所屬的大洲
+        document.addEventListener('DOMContentLoaded', function () {
+            var selectedOption = countrySelect.querySelector('option[value="' + countrySelect.value + '"]');
+            if (countrySelect.value && selectedOption && selectedOption.dataset.continent) {
+                continentSelect.value = selectedOption.dataset.continent;
+            }
+        });
+    })();
 </script>
 
 {% endblock %}

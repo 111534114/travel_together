@@ -167,6 +167,15 @@
     let flights;
     try { flights = JSON.parse(link.dataset.flights); } catch (error) { return; }
     if (!Array.isArray(flights) || !flights.length) return;
+    // 來回票(去程、回程不同航空公司)：先在按下的當下開好一個空白分頁(使用者自己按的按鈕，瀏覽器不會擋)，
+    // 載入頁查完如果要分兩個網站訂，就把回程訂票頁送進這個分頁。兩個分頁要在同一組視窗裡才找得到彼此，所以這種連結不能用 noopener。
+    if (link.dataset.prewindow) {
+      link.rel = '';
+      const pre = window.open('', 'bk-ret');
+      if (pre) {
+        try { pre.document.title = 'bk-ret'; pre.document.body.textContent = '正在查詢訂票頁面，請稍候⋯⋯'; } catch (e) { /* 跨網域就算了 */ }
+      }
+    }
     // 分開購買時，選回程就一起打開去程的訂票頁(data-open-also)；被瀏覽器擋掉就提示使用者自己點
     if (link.dataset.openAlso) {
       const win = window.open(link.dataset.openAlso, '_blank', 'noopener');

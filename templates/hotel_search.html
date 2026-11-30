@@ -67,7 +67,7 @@
     .results-sidebar .price-slider { width: 100%; max-width: none; flex: none; }
     .results-main { min-width: 0; }
     .hotel-list { display: grid; gap: 16px; }
-    .hotel-row { position: relative; display: grid; grid-template-columns: 270px minmax(0, 1fr) 190px; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 22px rgba(45, 37, 68, .06); }
+    .hotel-row { position: relative; display: grid; grid-template-columns: 270px minmax(0, 1fr) max-content; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 22px rgba(45, 37, 68, .06); }
     .hotel-row { cursor: pointer; }
     /* 結果區太窄時(左邊有選單、視窗又不大)：照片在左，名稱與價格上下排，名稱不會被擠成一字一行 */
     .results-main { container-type: inline-size; min-width: 0; }
@@ -104,6 +104,7 @@
     .hotel-info .hotel-desc { margin: 0; }
     .amenity-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
     .amenity-chips span { padding: 3px 9px; color: #426064; background: var(--purple-soft); border-radius: 999px; font-size: 12px; }
+    .hotel-side > * { white-space: nowrap; }  /* 價格區每一行都不換行，一行並排顯示 */
     .hotel-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 6px; padding: 16px 18px; text-align: right; border-left: 1px dashed var(--line); }
     .deal-badge { padding: 3px 9px; color: #B23B3B; background: #FBE7E7; border-radius: 6px; font-size: 12px; font-weight: 700; }
     .price-night { color: var(--purple); font-size: 24px; font-weight: 800; line-height: 1.1; }

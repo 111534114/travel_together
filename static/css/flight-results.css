@@ -107,3 +107,6 @@ main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 32px 36px 70px 0
 .step-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; padding: 16px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 18px rgba(45, 37, 68, .05); }
 .step-badge { padding: 3px 11px; color: #fff; background: var(--purple); border-radius: 999px; font-size: 12px; font-weight: 700; }
 .step-banner p { margin: 0; color: var(--muted); font-size: 14px; }
+
+.empty-live-note { margin: 10px auto 0; max-width: 520px; padding: 10px 14px; color: #8a6d1a; background: #FFF6DD; border-radius: 8px; font-size: 14px; line-height: 1.7; }
+.empty-live-note a { color: #4B838B; font-weight: 700; }

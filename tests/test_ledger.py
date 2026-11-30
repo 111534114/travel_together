@@ -152,6 +152,13 @@ class SaveRouteTests(unittest.TestCase):
         response, cursor, connection = post("/member/trips/8/ledger", {"expense_name": "x", "amount": "-5", "expense_date": "2026-11-27"})
         cursor.execute.assert_not_called()
 
+    def test_yen_fraction_is_refused_before_db_write(self):
+        data = {"expense_name": "車票", "amount": "100.5", "currency": "JPY", "expense_date": "2026-11-27",
+                "payer_id": "1", "split_user_ids": ["1", "2"]}
+        response, cursor, connection = post("/member/trips/8/ledger", data, fetchall=self.MEMBERS_ROWS)
+        self.assertFalse(calls(cursor, "INSERT INTO expenses"))
+        connection.commit.assert_not_called()
+
     def test_edit_rebuilds_splits_and_needs_permission(self):
         data = {"expense_name": "燒肉", "amount": "900", "currency": "TWD", "expense_date": "2026-11-27",
                 "payer_id": "1", "split_user_ids": ["1", "2"]}

@@ -11,7 +11,7 @@
 
     <p>請先下載範本，依欄位格式填好資料後上傳。<a href="{{ url_for('attractions.download_attraction_template') }}">⬇ 下載範本 CSV</a></p>
 
-    <table class="admin-table" style="margin-top:14px;">
+    <div class="table-container" style="margin-top:14px;"><table class="admin-table">
         <thead>
         <tr><th>欄位</th><th>說明</th></tr>
         </thead>
@@ -29,7 +29,7 @@
         <tr><td>status</td><td>狀態：active／hidden／pending（選填，預設 active）</td></tr>
         <tr><td>is_popular</td><td>是否熱門：填 1 或 是 代表勾選（選填）</td></tr>
         </tbody>
-    </table>
+    </table></div>
 
     <form method="POST" enctype="multipart/form-data" class="content-form" style="margin-top:22px;">
         <div class="form-group">

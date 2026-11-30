@@ -18,9 +18,13 @@
     <section class="admin-section statistics-chart-card attraction-filter-panel">
         <div class="statistics-chart-heading"><div><p>ATTRACTION RANKING</p><h2>景點排行篩選</h2></div></div>
         <div class="attraction-report-filters" data-attraction-endpoint="{{ url_for('admin_statistics_attractions') }}">
+            <div class="attraction-filter-group" aria-label="選擇大洲"><span>大洲</span>
+                <button type="button" class="attraction-filter-button is-active" data-continent="" aria-pressed="true">全部</button>
+                {% for continent in world_continents %}<button type="button" class="attraction-filter-button" data-continent="{{ continent }}" aria-pressed="false">{{ continent }}</button>{% endfor %}
+            </div>
             <div class="attraction-filter-group" aria-label="選擇國家"><span>國家</span>
-                <button type="button" class="attraction-filter-button is-active" data-country="" aria-pressed="true">全部</button>
-                {% for country in countries %}<button type="button" class="attraction-filter-button" data-country="{{ country.country_id }}" data-taiwan="{{ 'true' if country.name in ['台灣', '臺灣', 'Taiwan'] else 'false' }}" aria-pressed="false">{{ country.name }}</button>{% endfor %}
+                <button type="button" class="attraction-filter-button is-active" data-country="" data-continent-of="" aria-pressed="true">全部</button>
+                {% for country in countries %}<button type="button" class="attraction-filter-button" data-country="{{ country.country_id }}" data-continent-of="{{ country.continent }}" data-taiwan="{{ 'true' if country.name in ['台灣', '臺灣', 'Taiwan'] else 'false' }}" aria-pressed="false">{{ country.name }}</button>{% endfor %}
             </div>
             <div class="attraction-filter-group" data-county-group aria-label="選擇臺灣縣市" hidden><span>臺灣縣市</span>
                 <button type="button" class="attraction-filter-button is-active" data-county="" aria-pressed="true">全部縣市</button>
@@ -71,7 +75,14 @@
  const title = document.querySelector('[data-attraction-title]');
  const countyGroup = filters.querySelector('[data-county-group]');
  const metricButtons = document.querySelectorAll('[data-metric]');
- let selectedCountry = '', selectedCounty = '', metric = 'favorites', requestNumber = 0;
+ const continentButtons = filters.querySelectorAll('[data-continent]');
+ const countryButtons = filters.querySelectorAll('[data-country]');
+ let selectedCountry = '', selectedCounty = '', selectedContinent = '', metric = 'favorites', requestNumber = 0;
+ function applyContinentFilter() {
+   countryButtons.forEach(button => {
+     button.hidden = selectedContinent !== '' && button.dataset.continentOf !== '' && button.dataset.continentOf !== selectedContinent;
+   });
+ }
  function select(buttons, selected) {
    buttons.forEach(button => {
      const active = button === selected;
@@ -128,6 +139,17 @@
      if (current === requestNumber) chart.removeAttribute('aria-busy');
    }
  }
+ continentButtons.forEach(button => button.addEventListener('click', () => {
+   selectedContinent = button.dataset.continent;
+   select(continentButtons, button);
+   applyContinentFilter();
+   selectedCountry = '';
+   selectedCounty = '';
+   select(filters.querySelectorAll('[data-country]'), filters.querySelector('[data-country=""]'));
+   select(filters.querySelectorAll('[data-county]'), filters.querySelector('[data-county=""]'));
+   countyGroup.hidden = true;
+   refresh();
+ }));
  filters.querySelectorAll('[data-country]').forEach(button => button.addEventListener('click', () => {
    selectedCountry = button.dataset.country;
    selectedCounty = '';

@@ -20,8 +20,10 @@ from accommodation_rankings import fetch_accommodation_rankings
 from nearby_attractions import find_nearby_attractions
 from notification_preferences import NOTIFICATION_CATEGORIES, get_preferences, save_preferences, send_notification
 import trip_preferences
+from config import GOOGLE_MAPS_BROWSER_KEY
 from db import get_db_connection
-from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, save_uploaded_attachment, save_uploaded_image
+from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
+from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
 from content_moderation import is_image_explicit
 from chat_moderation import REMOVED_CHAT_CONTENT, blocked_term, remove_trip_message
 import smart_trip
@@ -30,7 +32,7 @@ import proposal_review
 import pre_trip_check
 import pending_actions
 import booking_compare
-from place_matching import SITE_PLACE_COLUMNS, find_site_place, search_site_places
+from place_matching import SITE_PLACE_COLUMNS, find_site_place, normalize_name, search_site_places, similarity
 import currency_rates
 import ledger
 import theme_parks
@@ -1139,7 +1141,7 @@ def browse_attractions():
         return render_template("member/attractions.html", attractions=[], countries=[], cities=[],
                                 keyword=keyword, country_id=country_id, city_id=city_id,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["a.status = 'active'", "a.deleted_at IS NULL"]
@@ -1176,6 +1178,8 @@ def browse_attractions():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，排行榜篩選列的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
@@ -1184,7 +1188,7 @@ def browse_attractions():
     return render_template("member/attractions.html", attractions=attractions, countries=countries, cities=cities,
                             keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
 
 
 @member_bp.route("/attractions/rankings")
@@ -1204,7 +1208,7 @@ def attraction_rankings():
     if connection is None:
         return render_template("member/attraction_rankings.html", rankings=[], countries=[], cities=[],
                                keyword=keyword, country_id=country_id, city_id=city_id,
-                               total=0, page=1, page_count=1, rank_offset=0)
+                               total=0, page=1, page_count=1, rank_offset=0, world_continents=WORLD_CONTINENTS)
     cursor = connection.cursor(dictionary=True)
     try:
         filters = dict(country_id=country_id, city_id=city_id, keyword=keyword)
@@ -1214,13 +1218,16 @@ def attraction_rankings():
         rank_offset = (page - 1) * 20
         rankings = fetch_attraction_rankings(cursor, **filters, limit=20, offset=rank_offset)
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，篩選列的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
     finally:
         cursor.close(); connection.close()
     return render_template("member/attraction_rankings.html", rankings=rankings,
                            countries=countries, cities=cities, keyword=keyword,
                            country_id=country_id, city_id=city_id, total=total,
-                           page=page, page_count=page_count, rank_offset=rank_offset)
+                           page=page, page_count=page_count, rank_offset=rank_offset,
+                           world_continents=WORLD_CONTINENTS)
 
 
 @member_bp.route("/attractions/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看
@@ -2376,11 +2383,19 @@ def trip_detail(trip_id):
                                  a.attraction_id AS detail_attraction_id, a.image_path AS attraction_image,
                                  a.description AS attraction_description, a.opening_hours AS attraction_hours,
                                  a.suggested_duration_minutes AS attraction_duration,
-                                 a.latitude AS attraction_lat, a.longitude AS attraction_lng
+                                 a.latitude AS attraction_lat, a.longitude AS attraction_lng,
+                                 COALESCE(a.latitude, r.latitude, ac.latitude) AS map_lat,
+                                 COALESCE(a.longitude, r.longitude, ac.longitude) AS map_lng
                           FROM itineraries i JOIN users u ON u.user_id=i.created_by
                           LEFT JOIN attractions a ON a.attraction_id=i.attraction_id
                               AND i.item_type='attraction' AND a.status='active' AND a.deleted_at IS NULL
+                          LEFT JOIN restaurants r ON r.restaurant_id=i.restaurant_id AND r.deleted_at IS NULL
+                          LEFT JOIN accommodations ac ON ac.accommodation_id=i.accommodation_id AND ac.deleted_at IS NULL
                           WHERE i.trip_id=%s ORDER BY i.itinerary_date,i.sort_order""", (trip_id,)); itinerary = cursor.fetchall()
+        try:
+            _match_map_coords(cursor, itinerary, trip["city_id"])
+        except Exception as error:  # 比對失敗只是地圖少幾個點，不影響行程頁
+            print("行程地圖座標比對失敗：", error)
 
         # 依日期逐筆記錄「這一天前一筆有座標的景點」，提供給前端估算交通時間用
         day_last_coords = {}
@@ -2389,8 +2404,8 @@ def trip_detail(trip_id):
             prev = day_last_coords.get(day_key)
             it["prev_lat"] = prev[0] if prev else None
             it["prev_lng"] = prev[1] if prev else None
-            if it.get("attraction_lat") is not None and it.get("attraction_lng") is not None:
-                day_last_coords[day_key] = (float(it["attraction_lat"]), float(it["attraction_lng"]))
+            if it.get("map_lat") is not None and it.get("map_lng") is not None:
+                day_last_coords[day_key] = (float(it["map_lat"]), float(it["map_lng"]))
         city_weather_days = {}
         city_weather = weather.get_weather_by_cities([trip["city"]]) if trip.get("city") else {}
         if trip.get("city") in city_weather:
@@ -2462,9 +2477,14 @@ def trip_detail(trip_id):
             stay_plan, budget_estimate = [], None
         preference_rows = trip_preferences.load_trip_preferences(cursor, trip_id)
         my_preference, my_preference_source = trip_preferences.my_form_values(cursor, preference_rows, session["user_id"])
+        try:
+            preference_plan = trip_preferences.recommend_plan(cursor, trip, preference_rows, _pref_plan_start(trip))
+        except Exception as error:  # 推薦失敗不影響行程頁其他區塊
+            print("偏好推薦行程失敗：", error)
+            preference_plan = None
     finally:
         cursor.close(); connection.close()
-    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
+    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_zero_decimal=sorted(ledger.ZERO_DECIMAL_CURRENCIES), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, preference_plan=preference_plan, google_maps_browser_key=GOOGLE_MAPS_BROWSER_KEY, trip_dates=[trip["start_date"] + timedelta(days=i) for i in range(min(366, (trip["end_date"] - trip["start_date"]).days + 1))], return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
 
 
 @member_bp.route("/trips/<int:trip_id>/export/excel")
@@ -2717,6 +2737,7 @@ def save_trip_preferences(trip_id):
             trip_preferences.save_preference(cursor, trip_id, session["user_id"], data)
             connection.commit()
             flash("已儲存你的旅遊偏好。", "success")
+            return redirect(url_for("member.trip_detail", trip_id=trip_id, side="prefplan") + "#itinerary")  # 存好偏好後直接看「偏好行程」
     except Exception as error:
         connection.rollback()
         print("儲存旅伴偏好失敗：", error)
@@ -2724,6 +2745,118 @@ def save_trip_preferences(trip_id):
     finally:
         cursor.close(); connection.close()
     return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#preferences")
+
+
+MAP_MATCH_TYPES = {"attraction", "restaurant", "accommodation", "shopping", "amusement_park"}
+MAP_MATCH_SCORE = 0.85  # 名稱相似度要到這個值才當作同一個地方（和提案預審判斷重複用同一個門檻）
+
+
+def _match_map_coords(cursor, itinerary, city_id):
+    """行程地圖用：沒有連到網站資料的項目（手動輸入、AI 加的），用名稱比對同城市網站收錄的景點／餐廳／住宿，
+    對得到就借用那個地點的座標，讓每天的路線可以連起來。只影響地圖顯示，不會改動行程資料。"""
+    missing = [it for it in itinerary if it.get("map_lat") is None and it.get("item_type") in MAP_MATCH_TYPES and it.get("title")]
+    if not missing:
+        return
+    if not city_id:
+        for it in missing:
+            _set_map_find(it)
+        return
+    catalog = []
+    for table in ("attractions", "restaurants", "accommodations"):
+        cursor.execute(f"""SELECT name, latitude, longitude FROM {table}
+                           WHERE city_id=%s AND deleted_at IS NULL AND latitude IS NOT NULL AND longitude IS NOT NULL""", (city_id,))
+        catalog += [(normalize_name(row["name"]), row) for row in cursor.fetchall() if row["name"]]
+    for it in missing:
+        _set_map_find(it)
+        title = normalize_name(it["title"])
+        exact = next((row for name, row in catalog if name == title), None)
+        best = exact or max(((similarity(it["title"], row["name"]), row) for _name, row in catalog),
+                            key=lambda pair: pair[0], default=(0, None))
+        row = exact or (best[1] if best[0] >= MAP_MATCH_SCORE else None)
+        if row:
+            it["map_lat"], it["map_lng"] = row["latitude"], row["longitude"]
+            it["map_find"] = None
+
+
+_SPECIFIC_ADDRESS = re.compile(r"[0-9０-９]")
+
+
+def _set_map_find(it):
+    """網站資料對不到、但有具體地址（有門牌號碼等數字）的地點：交給地圖用 Google 地點搜尋找位置。
+    只寫「台北市」這種籠統地址的不找，避免對到一個不相干的地方。"""
+    address = (it.get("address") or "").strip()
+    if address and not address.startswith(("http://", "https://")) and _SPECIFIC_ADDRESS.search(address):
+        it["map_find"] = f"{it['title']} {address}"[:200]
+
+
+def _pref_plan_start(trip):
+    """偏好行程從哪天開始排：行程還沒開始就從第一天，已經開始就從今天（不超過最後一天）。"""
+    return min(max(trip["start_date"], date.today()), trip["end_date"])
+
+
+@member_bp.route("/trips/<int:trip_id>/preferences/plan/apply", methods=["POST"])
+@login_required("member")
+def apply_preference_plan(trip_id):
+    """把「偏好行程」分頁推薦的項目加入每日行程：只加勾選的項目（pick＝類型:地點id:日期）；沒有勾選時可用 day 加整天。
+    伺服器重新算一次推薦，只接受推薦清單裡真的有的項目，不信任瀏覽器送來的內容。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id, side="prefplan") + "#itinerary")
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("找不到這個行程。", "error"); return redirect(url_for("member.dashboard"))
+        if not _can_edit(trip):
+            flash("只有建立者或共同編輯者可以把推薦行程加入每日行程。", "error"); return back
+        rows = trip_preferences.load_trip_preferences(cursor, trip_id)
+        plan = trip_preferences.recommend_plan(cursor, trip, rows, _pref_plan_start(trip))
+        picks = set(request.form.getlist("pick"))
+        wanted_day = request.form.get("day", "")
+        if not picks and not wanted_day:
+            flash("請先勾選想加入的項目。", "error"); return back
+        days = []
+        for day in (plan or {}).get("days", []):
+            if picks:
+                items = [item for item in day["items"] if f"{item['kind']}:{item['place_id']}:{day['date'].isoformat()}" in picks]
+            else:
+                items = day["items"] if day["date"].isoformat() == wanted_day else []
+            if items:
+                # 使用者可以改「加到哪一天」；只接受行程日期內的日子，不合法就用推薦的那天
+                target = day["date"]
+                try:
+                    chosen = date.fromisoformat(request.form.get(f"target-{day['date'].isoformat()}", ""))
+                    if trip["start_date"] <= chosen <= trip["end_date"]:
+                        target = chosen
+                except ValueError:
+                    pass
+                days.append({"date": target, "items": items})
+        if not days:
+            flash("勾選的項目已經不在推薦清單裡（可能已經加過了），請重新整理再選一次。", "error"); return back
+        added, next_order = 0, {}
+        for day in days:
+            if day["date"] not in next_order:  # 兩個推薦天加到同一天時，接著排下去
+                cursor.execute("SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM itineraries WHERE trip_id=%s AND itinerary_date=%s", (trip_id, day["date"]))
+                next_order[day["date"]] = cursor.fetchone()["next_order"]
+            order = next_order[day["date"]]
+            for item in day["items"]:
+                link_column = "attraction_id" if item["kind"] == "attraction" else "restaurant_id"
+                cursor.execute(f"""
+                    INSERT INTO itineraries (trip_id,created_by,itinerary_date,item_type,title,start_time,address,notes,{link_column},sort_order)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                """, (trip_id, session["user_id"], day["date"], item["kind"], item["name"][:150], item["time"],
+                      (item.get("address") or None) and item["address"][:255], item.get("reason") or None, item["place_id"], order))
+                order += 1; added += 1
+            next_order[day["date"]] = order
+        connection.commit()
+        flash(f"已把依旅伴偏好推薦的 {added} 個項目加入每日行程（{'、'.join(sorted({d['date'].strftime('%m/%d') for d in days}))}）。", "success")
+    except Exception:
+        connection.rollback()
+        current_app.logger.exception("加入偏好推薦行程失敗 trip_id=%s", trip_id)
+        flash("加入行程失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
 
 
 @member_bp.route("/trips/<int:trip_id>/park-hours")
@@ -4445,6 +4578,8 @@ def save_ledger_expense(trip_id, expense_id=None):
         currency = form.get("currency", trip["currency"]).strip().upper()
         if currency != trip["currency"] and currency not in ledger.CURRENCIES:
             flash("不支援這個幣別。", "error"); return back
+        if currency in ledger.ZERO_DECIMAL_CURRENCIES and amount % 1 != 0:
+            flash(f"{ledger.CURRENCY_LABELS.get(currency, currency)}（{currency}）沒有小數位，請輸入整數金額。", "error"); return back
         converted = currency_rates.convert(amount, currency, trip["currency"])
         if converted is None:
             flash("目前查不到這個幣別的匯率，請改用行程的幣別記帳。", "error"); return back

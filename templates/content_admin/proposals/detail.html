@@ -202,8 +202,8 @@
         </form>
 
         <form method="POST" action="{{ url_for('proposals.return_proposal', proposal_id=proposal.proposal_id) }}"
-              onsubmit="return confirm('確定要退回這筆提案嗎？');" style="display:flex; gap:10px; align-items:center;">
-            <input type="text" name="review_note" id="returnNote" maxlength="500" placeholder="退回原因（必填，會通知提案的會員）" required style="padding:10px; border:1px solid #ccc; border-radius:8px; width:300px;">
+              onsubmit="return confirm('確定要退回這筆提案嗎？');" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; max-width:100%;">
+            <input type="text" name="review_note" id="returnNote" maxlength="500" placeholder="退回原因（必填，會通知提案的會員）" required style="padding:10px; border:1px solid #ccc; border-radius:8px; width:300px; max-width:100%; box-sizing:border-box;">
             <button type="submit" class="disable-button">↩ 退回提案</button>
         </form>
 

@@ -179,10 +179,10 @@
       const keyword = state.keyword;
       let shown = 0;
       state.entries.forEach((entry) => {
-        const match = !keyword || entry.review.text.toLowerCase().includes(keyword);
+        const match = !keyword || (entry.review.text || '').toLowerCase().includes(keyword) || (entry.review.original || '').toLowerCase().includes(keyword);
         entry.node.hidden = !match;
         if (match) shown += 1;
-        highlight(entry.textNode, entry.review.text, keyword);
+        highlight(entry.textNode, entry.review.text || '這位住客只留了星等，沒有寫文字。', keyword);
         // 搜尋時整段展開，才看得到被標出來的字；清掉搜尋再收回去
         if (keyword) entry.textNode.classList.remove('clamped');
         else if (entry.long) entry.textNode.classList.add('clamped');
@@ -207,13 +207,16 @@
         const response = await fetch('/api/hotel-reviews?' + params.toString(), { headers: { Accept: 'application/json' } });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || '查詢失敗，請稍後再試。');
+        if (!Array.isArray(data.reviews)) throw new Error('伺服器回傳的留言資料格式不對(可能伺服器還沒重新啟動)，請重新整理頁面後再試。');
         status.remove();
         data.reviews.forEach((review) => {
-          const built = buildReview(review);
-          listBox.appendChild(built.node);
-          state.entries.push({ review, node: built.node, textNode: built.textNode, long: built.long });
+          try {
+            const built = buildReview(review);
+            listBox.appendChild(built.node);
+            state.entries.push({ review, node: built.node, textNode: built.textNode, long: built.long });
+          } catch (renderError) { console.error('留言顯示失敗', renderError, review); }  // 單則留言壞掉不要拖垮整個清單
         });
-        if (!data.reviews.length && !pageToken) listBox.appendChild(el('p', 'hd-offer-note', '目前沒有可顯示的留言。'));
+        if (!data.reviews.length && !pageToken) listBox.appendChild(el('p', 'hd-offer-note', data.unavailable ? 'Google 沒有提供這間住宿的留言內容，只有評分與評論數(多半是住客只留了星等、沒寫文字)。留言內容請到訂房網站查看。' : '目前沒有可顯示的留言。'));
         if (data.next_page_token) {
           const more = el('button', 'hd-btn hd-reviews-btn', '載入更多留言');
           more.type = 'button';
@@ -222,10 +225,12 @@
         }
         applyFilter();
       } catch (error) {
-        status.textContent = error.message;
+        console.error('載入住客留言失敗', error);
+        status.remove();
+        listBox.appendChild(el('p', 'hd-offer-note', error.message || '載入住客留言失敗，請稍後再試。'));  // 錯誤原因要看得到，不能只剩一顆重試鈕
         const retry = el('button', 'hd-btn hd-reviews-btn', '重試');
         retry.type = 'button';
-        retry.addEventListener('click', () => { status.remove(); retry.remove(); loadPage(pageToken); });
+        retry.addEventListener('click', () => { listBox.querySelectorAll('.hd-offer-note').forEach((n) => { if (n !== note) n.remove(); }); retry.remove(); loadPage(pageToken); });
         listBox.appendChild(retry);
       }
     }
@@ -324,9 +329,17 @@
     head.appendChild(el('span', 'hd-review-stars', review.rating ? '★'.repeat(Math.round(review.rating)) + '☆'.repeat(5 - Math.round(review.rating)) : ''));
     head.appendChild(el('span', 'hd-review-date', review.date));
     item.appendChild(head);
-    const text = el('p', 'hd-review-text clamped', review.text);
+    const text = el('p', 'hd-review-text clamped' + (review.text ? '' : ' hd-review-starsonly'), review.text || '這位住客只留了星等，沒有寫文字。');
     item.appendChild(text);
-    const long = review.text.length > 140;
+    if (review.original) {
+      // 不是中文的留言已經翻成中文；可以切換看原文
+      const note = el('button', 'hd-review-toggle', '已翻譯成中文・顯示原文');
+      note.type = 'button';
+      let showing = false;
+      note.addEventListener('click', () => { showing = !showing; text.textContent = showing ? review.original : review.text; note.textContent = showing ? '顯示中文翻譯' : '已翻譯成中文・顯示原文'; });
+      item.appendChild(note);
+    }
+    const long = (review.text || '').length > 140;
     if (long) {
       const toggle = el('button', 'hd-review-toggle', '展開');
       toggle.type = 'button';
@@ -526,10 +539,10 @@
     const known = canLoad ? readReal(d, query) : null;  // 這間飯店的真實報價如果已經查過，直接用，不會先閃一個不同的數字
     const priceLabel = el('small', 'hd-price-label', known ? `${known.source} 最低價` : (canLoad ? '查詢各訂房網站報價中⋯⋯' : 'Google 參考價'));
     const noRef = !known && !(Number(d.price) > 0);  // Google 沒給這間的價格(例如日期超過 30 晚、或當天沒房)，不要顯示 NT$ 0
-    const priceValue = el('span', '', noRef ? '暫無報價' : money(known ? known.price : d.price));
+    const priceValue = el('span', '', noRef ? '' : money(known ? known.price : d.price));
     price.append(priceLabel, el('br'), priceValue, noRef ? document.createTextNode('') : el('small', '', rooms > 1 ? ' / 晚・每間' : ' / 晚'));
     if (canLoad && !known) price.classList.add('is-ref');  // 報價還沒回來前，先用淡色顯示列表上的參考價
-    side.appendChild(price);
+    if (!noRef) side.appendChild(price);  // 沒有報價就整塊價格不顯示，不寫「暫無報價」
     const totalText = (total) => (total ? `${rooms > 1 ? `${rooms} 間住宿期間約` : '住宿期間共'} ${money(total * rooms)}` : '');
     const totalNode = el('div', 'hd-total', totalText(known && known.total ? known.total : d.total_price));
     side.appendChild(totalNode);

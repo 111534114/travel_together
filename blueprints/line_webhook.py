@@ -3,6 +3,7 @@ from flask import Blueprint, abort, request  # 匯入 Flask 藍圖、中止請�
 import line_messaging  # 匯入 LINE 官方帳號共用工具
 import line_commands
 import line_votes  # 匯入 LINE 投票（投票卡片按鈕的 postback 處理）
+import line_ledger  # LINE 記帳卡片按鈕
 import line_places  # 匯入傳位置找附近景點
 import line_travel_assistant  # 匯入站內餐廳查詢與旅遊問答
 
@@ -46,7 +47,8 @@ def handle_event(event):
     elif event_type == "postback" and event.get("replyToken"):
         # 卡片上的按鈕：投票（vote:{vote_id}:{choice}）、景點加入行程（addplace:{attraction_id}:{trip_id}，日期在 params）
         postback = event.get("postback", {})
-        reply = (line_votes.handle_postback(line_sub, postback.get("data"))
+        reply = (line_ledger.handle_postback(line_sub, postback.get("data"))
+                 or line_votes.handle_postback(line_sub, postback.get("data"))
                  or line_places.handle_postback(line_sub, postback.get("data"), postback.get("params")))
         if reply:
             line_messaging.reply_message(event["replyToken"], reply, quick_replies=line_commands.QUICK_REPLIES)

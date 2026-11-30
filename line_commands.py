@@ -9,6 +9,7 @@ from db import get_db_connection
 from utils import format_hm
 import line_announcements
 import line_flex as flex
+import line_ledger
 import line_votes
 import line_travel_assistant
 import weather
@@ -21,7 +22,7 @@ HELP = "使用說明"
 NEWS = "最新消息"
 COMMANDS = (NEWS, NEXT_TRIP, TODO, MY_TRIPS, HELP)  # 也是快速回覆按鈕的順序，最新消息放第一個
 # 聊天室下方的快速回覆按鈕：關鍵字 + 傳送位置（找附近景點，只有手機版 LINE 支援）
-QUICK_REPLIES = COMMANDS + ("明天要帶什麼", "附近吃什麼", {"type": "location", "label": "傳位置找附近"})
+QUICK_REPLIES = COMMANDS + ("記帳", "明天要帶什麼", "附近吃什麼", {"type": "location", "label": "傳位置找附近"})
 ALIASES = {"說明": HELP, "help": HELP, "選單": HELP, "行程": MY_TRIPS, "待辦": TODO, "投票": TODO, "下一趟": NEXT_TRIP, "公告": NEWS, "消息": NEWS, "最新": NEWS}
 LIST_LIMIT = 5
 TYPHOON_NOTICE_DAYS = 3  # 出發日（或旅程中的今天）在幾天內，才在行程卡片上提醒目前的颱風警報
@@ -56,6 +57,7 @@ def help_text():
         f"・{TODO}：還沒投的票、還沒付的分帳",
         f"・{MY_TRIPS}：所有即將出發的行程",
         f"・{NEWS}：網站最新公告",
+        "・記帳 午餐 300：選旅程、付款人與分攤方式後記到網站",
         "・明天要帶什麼：依明天行程與天氣提醒準備物品",
         "・附近吃什麼：查站內餐廳",
         "・傳送「位置資訊」：找附近餐廳與景點，景點還能加入行程",
@@ -219,7 +221,7 @@ def todo_card(cursor, user_id):
     votes = cursor.fetchall()
     cursor.execute(
         """
-        SELECT e.expense_name,e.currency,s.split_amount,t.trip_name,
+        SELECT e.expense_name,t.currency AS trip_currency,s.split_amount,t.trip_name,
                COALESCE(NULLIF(p.nickname,''),p.full_name) AS payer_name
         FROM expense_splits s JOIN expenses e ON e.expense_id=s.expense_id
         JOIN trips t ON t.trip_id=e.trip_id AND t.deleted_at IS NULL
@@ -256,7 +258,7 @@ def todo_card(cursor, user_id):
                     flex.text(split["expense_name"], size="sm", color=flex.INK, weight="bold"),
                     flex.text(f"{split['trip_name']}・付給 {split['payer_name']}", size="xs", color=flex.MUTED),
                 ], flex=5),
-                flex.text(f"{split['currency']} {split['split_amount']:,.0f}", size="sm", color=flex.INK,
+                flex.text(f"{split['trip_currency']} {split['split_amount']:,.2f}".rstrip("0").rstrip("."), size="sm", color=flex.INK,
                           weight="bold", align="end", gravity="center", flex=3),
             ]) for split in splits[:LIST_LIMIT]], len(splits)))
     parts = [f"{len(votes)} 個投票" if votes else "", f"{len(splits)} 筆分帳" if splits else ""]
@@ -274,7 +276,7 @@ def unknown_text():  # 看不懂的訊息（或貼圖、圖片）給的提示，
     return (
         "抱歉，我還看不懂這則訊息 🙇\n"
         "可以點下方按鈕，或輸入：\n"
-        f"・{NEXT_TRIP}\n・{TODO}\n・{MY_TRIPS}\n"
+        f"・{NEXT_TRIP}\n・{TODO}\n・{MY_TRIPS}\n・記帳 午餐 300\n"
         "也可以問「明天要帶什麼」「附近吃什麼」，或傳送位置資訊找餐廳與景點"
     )
 
@@ -300,6 +302,8 @@ def normalize(text):
 
 
 def reply_for(line_sub, text):  # 回傳文字（str）或卡片訊息（dict），交給 line_messaging.reply_message 送出
+    if line_ledger.is_command(text):
+        return line_ledger.start(line_sub, text)
     command = normalize(text)
     if command is None:
         return unknown_text()

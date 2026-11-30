@@ -43,6 +43,18 @@ class MapCoordsTests(unittest.TestCase):
         self.assertIsNone(items[3].get("map_find"))  # 網站資料已經對到位置，不需要再查
         self.assertEqual(items[3]["map_lat"], 25.08)
 
+    def test_place_without_address_is_looked_up_with_city(self):
+        items = [
+            {"item_type": "attraction", "title": "陽明山", "address": None, "map_lat": None, "map_lng": None},
+            {"item_type": "amusement_park", "title": "兒童新樂園", "address": "", "map_lat": None, "map_lng": None},
+            {"item_type": "attraction", "title": "信義商圈", "address": "台北市信義區", "map_lat": None, "map_lng": None},
+            {"item_type": "accommodation", "title": "台北市區飯店", "address": None, "map_lat": None, "map_lng": None},
+            {"item_type": "transport", "title": "陽明山", "address": None, "map_lat": None, "map_lng": None},
+        ]
+        _match_map_coords(catalog_cursor(), items, 3, "台北市")
+        self.assertEqual([i.get("map_find") for i in items],
+                         ["陽明山 台北市", "兒童新樂園 台北市", "信義商圈 台北市信義區", None, None])
+
     def test_items_with_coordinates_are_left_alone_and_no_query_needed(self):
         cursor = MagicMock()
         items = [{"item_type": "attraction", "title": "台北101", "map_lat": 1, "map_lng": 2}]

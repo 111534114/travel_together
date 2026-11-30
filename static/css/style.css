@@ -5967,3 +5967,10 @@ body.itinerary-saving { cursor: progress; }
 .itinerary-map-legend .is-link[hidden] { display: none; }
 .itinerary-map-legend .is-link i { height: 0; border-top: 2px dashed #8FA3A6; border-radius: 0; }
 .itinerary-map-legend.is-google { margin: 10px; font-family: inherit; }  /* Google 地圖右上角的對照表 */
+
+/* 「熱門景點」分頁：網站還沒有收錄這個國家的景點時的說明 */
+.places-empty { display: grid; justify-items: center; gap: 8px; padding: 22px 16px; text-align: center; background: #F7FBFC; border: 1px dashed #C9DEE1; border-radius: 12px; }
+.places-empty-icon { display: grid; place-items: center; width: 48px; height: 48px; font-size: 24px; background: #E6F4F6; border-radius: 50%; }
+.places-empty b { color: #23373A; font-size: 15px; }
+.places-empty p { margin: 0; color: #566B6E; font-size: 13px; line-height: 1.6; }
+.places-empty .member-btn { margin-top: 4px; }

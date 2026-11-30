@@ -14,7 +14,7 @@ class CompletedFriendGroupTests(unittest.TestCase):
         cursor.fetchall.side_effect = [[], [], [{
             "group_id": 8, "title": "宜蘭一日遊", "event_date": date.today() - timedelta(days=2),
             "end_date": None, "city": "宜蘭縣", "location": "宜蘭", "nickname": "團長",
-            "full_name": "團長",
+            "full_name": "團長", "status": "closed", "formation_status": "formed",
         }]]
         connection = MagicMock()
         connection.cursor.return_value = cursor
@@ -29,7 +29,7 @@ class CompletedFriendGroupTests(unittest.TestCase):
         self.assertIn('/member/friend-groups/groups/8', html)
         query = cursor.execute.call_args_list[-1].args[0]
         self.assertIn("m.status='approved'", query)
-        self.assertIn("COALESCE(g.end_date,g.event_date) < CURDATE()", query)
+        self.assertIn("COALESCE(g.end_date,g.event_date) <= CURDATE()", query)
 
     def _detail(self, reviewed):
         group = {
@@ -50,7 +50,8 @@ class CompletedFriendGroupTests(unittest.TestCase):
             session.update(user_id=7, role="member")
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
                  patch("blueprints.friend_groups._registration_deadline", return_value=date.today() - timedelta(days=4)), \
-                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}):
+                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}), \
+                 patch("blueprints.friend_groups._group_lifecycle_events", return_value=[]):
                 return group_detail(8)
 
     def test_unreviewed_member_gets_rating_dialog(self):
@@ -90,7 +91,8 @@ class CompletedFriendGroupTests(unittest.TestCase):
             session.update(user_id=7, role="member")
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
                  patch("blueprints.friend_groups._registration_deadline", return_value=date.today() + timedelta(days=3)), \
-                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}):
+                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}), \
+                 patch("blueprints.friend_groups._group_lifecycle_events", return_value=[]):
                 html = group_detail(8)
         self.assertIn('images/spot.jpg', html)
         self.assertIn('member/attractions/42', html)

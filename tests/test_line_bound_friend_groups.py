@@ -33,13 +33,13 @@ class LineBoundFriendGroupTests(unittest.TestCase):
 
     def test_unbound_member_can_search_and_open_public_group(self):
         cursor = MagicMock()
-        cursor.fetchone.side_effect = [{"setting_value": "1"}, {"line_sub": None}]
-        cursor.fetchall.return_value = [{
+        cursor.fetchone.side_effect = [{"setting_value": "1"}, {"line_sub": None}, None]
+        cursor.fetchall.side_effect = [[{
             "group_id": 12, "title": "花蓮賞鯨揪團", "description": "一起賞鯨", "event_date": date(2099, 6, 1),
             "end_date": date(2099, 6, 1), "location": "花蓮", "city": None, "country": None,
             "total_budget": None, "capacity": 4, "member_count": 1, "my_status": None,
-            "nickname": "Leo", "full_name": "Leo",
-        }]
+            "nickname": "Leo", "full_name": "Leo", "status": "open",
+        }], [], []]
         connection = MagicMock()
         connection.cursor.return_value = cursor
 
@@ -69,7 +69,8 @@ class LineBoundFriendGroupTests(unittest.TestCase):
             with patch("blueprints.friend_groups.get_db_connection", return_value=connection), \
                  patch("blueprints.friend_groups._has_line_bound", return_value=line_bound), \
                  patch("blueprints.friend_groups._can_use_groups", return_value=line_bound), \
-                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}):
+                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}), \
+                 patch("blueprints.friend_groups._group_lifecycle_events", return_value=[]):
                 return self.client.get("/member/friend-groups/groups/12")
 
         unqualified = render_detail(False)

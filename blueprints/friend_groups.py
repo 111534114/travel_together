@@ -10,7 +10,7 @@ from auth import login_required
 from blueprints.member import ISSUE_PREFIX, ISSUE_REASONS, _city_matches_country
 from db import get_db_connection
 from notification_preferences import send_notification
-from utils import get_cities, get_countries
+from utils import format_hm, get_cities, get_countries
 from group_ai_planner import generate_plan, normalize_plan
 import trip_request
 from chat_moderation import blocked_term
@@ -33,6 +33,103 @@ def _event_start_datetime(event):
     elif isinstance(start, str):
         start = time.fromisoformat(start)
     return datetime.combine(event_day, start or time.min)
+
+
+def _taipei_now():
+    return datetime.now(TAIPEI_TIMEZONE).replace(tzinfo=None)
+
+
+def _group_end_datetime(group):
+    end_day = group.get("end_date") or group["event_date"]
+    if isinstance(end_day, str):
+        end_day = date.fromisoformat(end_day)
+    end_clock = group.get("end_time")
+    if isinstance(end_clock, timedelta):
+        end_clock = (datetime.min + end_clock).time()
+    elif isinstance(end_clock, str):
+        end_clock = time.fromisoformat(end_clock)
+    return (datetime.combine(end_day, end_clock) if end_clock is not None
+            else datetime.combine(end_day + timedelta(days=1), time.min))
+
+
+def _group_finished(group, now=None):
+    return (now or _taipei_now()) >= _group_end_datetime(group)
+
+
+def _group_display_status(group, deadline=None, now=None):
+    now = now or _taipei_now()
+    if group.get("formation_status") == "not_formed":
+        return "未成團"
+    if group["status"] == "cancelled":
+        return "已取消"
+    if group["status"] == "interrupted":
+        return "活動中止"
+    if _group_finished(group, now):
+        return "已結束"
+    if now >= _event_start_datetime(group):
+        return "活動進行中"
+    if group.get("formation_status") == "formed":
+        return "已成團"
+    if deadline is not None and now.date() > deadline:
+        return "報名已截止，等待主揪確認"
+    return "開放報名" if group["status"] == "open" else "已關閉招募"
+
+
+def _record_group_event(cursor, group_id, actor_id, event_type, reason=None):
+    if _lifecycle_table_exists(cursor):
+        cursor.execute(
+            "INSERT INTO friend_group_lifecycle_events (group_id,actor_id,event_type,reason) VALUES (%s,%s,%s,%s)",
+            (group_id, actor_id, event_type, reason),
+        )
+        return
+    # 共用資料庫的網站帳號沒有 DDL 權限；遷移前先把原因保存在現有設定表。
+    key = f"fg_lifecycle_{group_id}"
+    cursor.execute("SELECT setting_value FROM app_settings WHERE setting_key=%s FOR UPDATE", (key,))
+    row = cursor.fetchone()
+    events = json.loads(row["setting_value"]) if row else []
+    events.append({"event_type": event_type, "reason": reason,
+                   "created_at": _taipei_now().isoformat(timespec="seconds")})
+    cursor.execute("""INSERT INTO app_settings (setting_key,setting_value,updated_by)
+                      VALUES (%s,%s,%s) ON DUPLICATE KEY UPDATE
+                      setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)""",
+                   (key, json.dumps(events, ensure_ascii=False), actor_id))
+
+
+def _lifecycle_table_exists(cursor):
+    cursor.execute("SHOW TABLES LIKE 'friend_group_lifecycle_events'")
+    return cursor.fetchone() is not None
+
+
+def _interrupted_status_supported(cursor):
+    cursor.execute("SHOW COLUMNS FROM friend_groups LIKE 'status'")
+    column = cursor.fetchone()
+    column_type = (column.get("Type") if isinstance(column, dict) else column[1]) if column else None
+    return bool(column_type and "interrupted" in column_type)
+
+
+def _group_lifecycle_events(cursor, group_id):
+    events = []
+    if _lifecycle_table_exists(cursor):
+        cursor.execute("""SELECT event_type,reason,created_at FROM friend_group_lifecycle_events
+                          WHERE group_id=%s ORDER BY event_id DESC""", (group_id,))
+        events = cursor.fetchall()
+    cursor.execute("SELECT setting_value FROM app_settings WHERE setting_key=%s",
+                   (f"fg_lifecycle_{group_id}",))
+    row = cursor.fetchone()
+    if row:
+        events.extend(json.loads(row["setting_value"]))
+    return sorted(events, key=lambda event: str(event["created_at"]), reverse=True)
+
+
+def _empty_group(cursor, group_id):
+    cursor.execute("""SELECT
+        (SELECT COUNT(*) FROM friend_group_members WHERE group_id=%s) AS applications,
+        (SELECT COUNT(*) FROM friend_group_album_photos WHERE group_id=%s) AS photos,
+        (SELECT COUNT(*) FROM friend_group_reviews WHERE group_id=%s) AS reviews,
+        (SELECT COUNT(*) FROM friend_group_trip_reviews WHERE group_id=%s) AS trip_reviews,
+        (SELECT COUNT(*) FROM friend_group_content_reports WHERE group_id=%s) AS reports""",
+                   (group_id,) * 5)
+    return not any(cursor.fetchone().values())
 
 
 def _event_registration_deadline(event):
@@ -224,7 +321,7 @@ def _traveler_profile(cursor, user_id):
 def _host_tier(cursor, user_id):
     """團長等級由管理員核准國際揪團資格決定，評價與開團數只作參考。"""
     cursor.execute(
-        "SELECT COUNT(*) AS c FROM friend_groups WHERE host_user_id=%s AND status != 'cancelled' AND COALESCE(end_date,event_date) < CURDATE()",
+        "SELECT COUNT(*) AS c FROM friend_groups WHERE host_user_id=%s AND status NOT IN ('cancelled','interrupted') AND COALESCE(end_date,event_date) < CURDATE()",
         (user_id,)
     )
     hosted_count = cursor.fetchone()["c"]
@@ -278,7 +375,7 @@ def _international_candidate_reviews(cursor, user_id=None):
         JOIN trips t ON t.trip_id=g.trip_id
         JOIN countries co ON co.country_id=t.country_id
         JOIN users u ON u.user_id=g.host_user_id
-        WHERE g.status != 'cancelled' AND COALESCE(g.end_date,g.event_date) < CURDATE()
+        WHERE g.status NOT IN ('cancelled','interrupted') AND COALESCE(g.end_date,g.event_date) < CURDATE()
           AND co.name IN ('台灣','臺灣','Taiwan')
           AND TRIM(COALESCE(r.comment,'')) != ''
           {where_user}
@@ -377,9 +474,12 @@ def index():
                   AND g.host_user_id != %s
                 ORDER BY g.event_date ASC
             """, (user_id, user_id))
-            browse_groups = [g for g in cursor.fetchall() if matches_filters(g, "event_date", "end_date", "capacity", "member_count")]
+            browse_groups = [g for g in cursor.fetchall() if matches_filters(g, "event_date", "end_date", "capacity", "member_count") and not _group_finished(g)]
+            for group in browse_groups:
+                group["display_status"] = _group_display_status(group, _registration_deadline(cursor, group))
+                group["registration_open"] = group["display_status"] == "開放報名"
             cursor.execute("""
-                SELECT g.group_id, g.title, g.event_date, g.end_date, g.location, g.status,
+                SELECT g.group_id, g.title, g.event_date, g.end_date, g.start_time, g.end_time, g.location, g.status,
                        formation.setting_value AS formation_status,
                        m.status AS my_status, u.nickname, u.full_name
                 FROM friend_group_members m
@@ -388,13 +488,16 @@ def index():
                 LEFT JOIN app_settings formation ON formation.setting_key=CONCAT('fg_formation_',g.group_id)
                 WHERE m.user_id=%s AND g.host_user_id != %s
                   AND (m.status IN ('pending','approved')
-                       OR (g.status='cancelled' AND m.status='rejected'))
-                  AND (g.status='cancelled' OR COALESCE(g.end_date,g.event_date) >= CURDATE())
+                       OR (g.status IN ('cancelled','interrupted') AND m.status='rejected'))
+                  AND (g.status IN ('cancelled','interrupted') OR COALESCE(g.end_date,g.event_date) >= CURDATE())
                 ORDER BY g.event_date DESC
             """, (user_id, user_id))
             my_member_groups = cursor.fetchall()
+            for group in my_member_groups:
+                group["display_status"] = _group_display_status(group, _registration_deadline(cursor, group))
             cursor.execute("""
-                SELECT g.group_id, g.title, g.event_date, g.end_date, g.location,
+                SELECT g.group_id, g.title, g.event_date, g.end_date, g.end_time, g.location, g.status,
+                       formation.setting_value AS formation_status,
                        u.nickname, u.full_name, co.name AS country, ci.name AS city
                 FROM friend_group_members m
                 JOIN friend_groups g ON g.group_id=m.group_id
@@ -402,11 +505,14 @@ def index():
                 LEFT JOIN trips t ON t.trip_id=g.trip_id
                 LEFT JOIN countries co ON co.country_id=t.country_id
                 LEFT JOIN cities ci ON ci.city_id=t.city_id
+                LEFT JOIN app_settings formation ON formation.setting_key=CONCAT('fg_formation_',g.group_id)
                 WHERE m.user_id=%s AND m.status='approved' AND g.host_user_id != %s
-                  AND g.status != 'cancelled' AND COALESCE(g.end_date,g.event_date) < CURDATE()
+                  AND g.status != 'cancelled' AND COALESCE(g.end_date,g.event_date) <= CURDATE()
                 ORDER BY COALESCE(g.end_date,g.event_date) DESC
             """, (user_id, user_id))
-            joined_groups = cursor.fetchall()
+            joined_groups = [g for g in cursor.fetchall() if _group_finished(g) or g["status"] == "interrupted"]
+            for group in joined_groups:
+                group["display_status"] = _group_display_status(group)
 
         if application and application["status"] == "approved":
             unlocked = _can_use_groups(cursor, user_id)
@@ -458,6 +564,8 @@ def index():
                     ORDER BY g.created_at DESC
                 """, (user_id,))
                 my_groups = cursor.fetchall()
+                for group in my_groups:
+                    group["display_status"] = _group_display_status(group, _registration_deadline(cursor, group))
                 tier = _host_tier(cursor, user_id)
                 onboarding_done = _has_completed_onboarding(cursor, user_id)
     finally:
@@ -470,7 +578,7 @@ def index():
         profile=profile, tier=tier,
         events=events, my_groups=my_groups, onboarding_done=onboarding_done,
         browse_groups=browse_groups, joined_groups=joined_groups,
-        my_member_groups=my_member_groups, filters=filters, today=date.today(),
+        my_member_groups=my_member_groups, filters=filters, today=_taipei_now().date(),
     )
 
 
@@ -905,9 +1013,10 @@ def browse_groups():
               AND g.host_user_id != %s
             ORDER BY g.event_date ASC
         """, (user_id, user_id))
-        groups = cursor.fetchall()
+        groups = [g for g in cursor.fetchall() if not _group_finished(g)]
         for g in groups:  # 附上每個揪團團主目前的等級，瀏覽時可以參考
             g["host_tier"] = _host_tier(cursor, g["host_user_id"])
+            g["display_status"] = _group_display_status(g, _registration_deadline(cursor, g))
     finally:
         cursor.close(); connection.close()
     return render_template("member/friend_groups/browse_groups.html", groups=groups)
@@ -991,11 +1100,19 @@ def new_group():
             if not title or not event_date:
                 flash("請填寫揪團名稱與日期。", "error")
                 return redirect(url_for("friend_groups.new_group"))
+            if not start_time:
+                flash("請填寫活動開始時間，方便正確判斷取消與中止時機。", "error")
+                return redirect(url_for("friend_groups.new_group"))
             try:
                 start_day = date.fromisoformat(event_date)
                 finish_day = date.fromisoformat(end_date or event_date)
+                start_clock = time.fromisoformat(start_time)
+                end_clock = time.fromisoformat(end_time) if end_time else None
             except ValueError:
                 flash("日期格式不正確。", "error")
+                return redirect(url_for("friend_groups.new_group"))
+            if finish_day == start_day and end_clock and end_clock <= start_clock:
+                flash("活動結束時間必須晚於開始時間。", "error")
                 return redirect(url_for("friend_groups.new_group"))
             if start_day < date.today() or finish_day < start_day:
                 flash("揪團日期不能是過去，結束日期也不能早於開始日期。", "error")
@@ -1102,6 +1219,8 @@ def group_detail(group_id):
         if not group:
             flash("找不到這個揪團。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
+        group["stop_reason"] = next((event["reason"] for event in _group_lifecycle_events(cursor, group_id)
+                                     if event["event_type"] in ("cancelled", "interrupted", "not_formed")), None)
 
         is_host = group["host_user_id"] == user_id
         cursor.execute(
@@ -1111,13 +1230,15 @@ def group_detail(group_id):
         my_membership = cursor.fetchone()
         can_view_closed = my_membership and (
             my_membership["status"] in ("pending", "approved")
-            or (group["status"] == "cancelled" and my_membership["status"] == "rejected")
+            or (group["status"] in ("cancelled", "interrupted") and my_membership["status"] == "rejected")
         )
         if group["status"] != "open" and not is_host and not can_view_closed:
             flash("這個揪團目前沒有開放瀏覽。", "error")
             return redirect(url_for("friend_groups.index") + "#companions")
         registration_deadline = _registration_deadline(cursor, group)
-        can_apply = (not is_host and group["status"] == "open" and date.today() <= registration_deadline
+        group["display_status"] = _group_display_status(group, registration_deadline)
+        can_apply = (not is_host and group["status"] == "open" and _taipei_now().date() <= registration_deadline
+                     and not group.get("formation_status")
                      and _has_line_bound(cursor, user_id) and _can_use_groups(cursor, user_id))
 
         cursor.execute("""
@@ -1151,7 +1272,7 @@ def group_detail(group_id):
                 WHERE i.trip_id=%s ORDER BY i.itinerary_date, i.sort_order, i.start_time
             """, (group["trip_id"],))
             itinerary = cursor.fetchall()
-        event_finished = (group["end_date"] or group["event_date"]) < date.today()
+        event_finished = _group_finished(group)
         can_review = event_finished and group["status"] != "cancelled" and (is_host or is_approved_member)
         needs_review = False
         if event_finished and is_approved_member and not is_host and group["status"] != "cancelled":
@@ -1168,7 +1289,7 @@ def group_detail(group_id):
         total_members=total_members, can_view_members=can_view_members, itinerary=itinerary,
         host_tier=host_tier, can_review=can_review, event_finished=event_finished,
         can_apply=can_apply, needs_review=needs_review,
-        registration_deadline=registration_deadline, today=date.today(),
+        registration_deadline=registration_deadline, today=_taipei_now().date(),
     )
 
 
@@ -1285,13 +1406,18 @@ def apply_group(group_id):
             flash("要先出席過一場官方活動才能加入揪團。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
 
-        cursor.execute("SELECT * FROM friend_groups WHERE group_id=%s AND status='open'", (group_id,))
+        # 與確認成團、取消及核准申請鎖住同一列；截止檢查和新增申請必須在同一交易內。
+        cursor.execute("SELECT * FROM friend_groups WHERE group_id=%s AND status='open' FOR UPDATE", (group_id,))
         group = cursor.fetchone()
         if not group:
             flash("找不到這個揪團，或已關閉。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
-        if date.today() > _registration_deadline(cursor, group):
+        if _taipei_now().date() > _registration_deadline(cursor, group):
             flash("這個揪團已截止報名。", "error")
+            return redirect(url_for("friend_groups.group_detail", group_id=group_id))
+        cursor.execute("SELECT setting_value FROM app_settings WHERE setting_key=%s", (_formation_setting_key(group_id),))
+        if cursor.fetchone():
+            flash("這個揪團已確認成團結果，不能再送出申請。", "error")
             return redirect(url_for("friend_groups.group_detail", group_id=group_id))
         if group["host_user_id"] == user_id:
             flash("你是這個揪團的團主。", "error")
@@ -1354,6 +1480,15 @@ def manage_group(group_id):
         """, (group_id,))
         members = cursor.fetchall()
         registration_deadline = _registration_deadline(cursor, group)
+        group["display_status"] = _group_display_status(group, registration_deadline)
+        now = _taipei_now()
+        can_cancel = group["status"] in ("open", "closed") and now < _event_start_datetime(group)
+        interruption_ready = _interrupted_status_supported(cursor)
+        can_interrupt = (interruption_ready and group["status"] in ("open", "closed")
+                         and _event_start_datetime(group) <= now < _group_end_datetime(group))
+        can_delete = (group["status"] == "cancelled" and now < _event_start_datetime(group)
+                      and _empty_group(cursor, group_id))
+        lifecycle_events = _group_lifecycle_events(cursor, group_id)
         can_restore = _can_restore_group(group) and bool(group["trip_id"])
         if can_restore:
             cursor.execute("""SELECT 1 FROM trips
@@ -1373,7 +1508,10 @@ def manage_group(group_id):
     return render_template("member/friend_groups/group_manage.html", group=group, members=members,
                            today=datetime.now(TAIPEI_TIMEZONE).date(), can_mark_attended=can_mark_attended,
                            can_mark_no_show=can_mark_no_show,
-                           can_restore=can_restore,
+                           can_restore=can_restore, can_cancel=can_cancel,
+                           can_interrupt=can_interrupt, interruption_ready=interruption_ready,
+                           can_delete=can_delete,
+                           lifecycle_events=lifecycle_events,
                            registration_deadline=registration_deadline,
                            approved_count=sum(m["status"] == "approved" for m in members),
                            pending_count=sum(m["status"] == "pending" for m in members))
@@ -1437,7 +1575,8 @@ def group_permissions(group_id):
     cursor = connection.cursor(dictionary=True)
     try:
         cursor.execute("""
-            SELECT g.group_id, g.host_user_id, g.trip_id, g.title, t.owner_id AS trip_owner_id
+            SELECT g.group_id, g.host_user_id, g.trip_id, g.title, g.status,
+                   g.event_date, g.end_date, g.end_time, t.owner_id AS trip_owner_id
             FROM friend_groups g LEFT JOIN trips t ON t.trip_id=g.trip_id
             WHERE g.group_id=%s
         """, (group_id,))
@@ -1447,6 +1586,9 @@ def group_permissions(group_id):
             return redirect(url_for("friend_groups.index") + "#friend-groups")
         if group["trip_id"] and group["trip_owner_id"] != session["user_id"]:
             flash("只有行程建立者可以設定行程成員權限。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if group["status"] in ("cancelled", "interrupted") or _group_finished(group):
+            flash("已取消、中止或結束的揪團不能修改團員權限。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
 
         members = []
@@ -1476,7 +1618,8 @@ def save_group_permission(group_id, member_user_id):
     cursor = connection.cursor(dictionary=True)
     try:
         cursor.execute("""
-            SELECT g.host_user_id, g.trip_id, t.owner_id AS trip_owner_id
+            SELECT g.host_user_id, g.trip_id, g.status, g.event_date, g.end_date, g.end_time,
+                   t.owner_id AS trip_owner_id
             FROM friend_groups g LEFT JOIN trips t ON t.trip_id=g.trip_id
             WHERE g.group_id=%s
         """, (group_id,))
@@ -1486,6 +1629,9 @@ def save_group_permission(group_id, member_user_id):
             return redirect(url_for("friend_groups.index") + "#friend-groups")
         if group["trip_id"] and group["trip_owner_id"] != session["user_id"]:
             flash("只有行程建立者可以設定行程成員權限。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if group["status"] in ("cancelled", "interrupted") or _group_finished(group):
+            flash("已取消、中止或結束的揪團不能修改團員權限。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
 
         new_role = request.form.get("member_role", "")
@@ -1527,6 +1673,7 @@ def approve_group_member(group_id, member_user_id):
     cursor = connection.cursor(dictionary=True)
     try:
         cursor.execute("""SELECT host_user_id, title, capacity, trip_id, status,
+                                 event_date, start_time,
                                  (SELECT setting_value FROM app_settings
                                   WHERE setting_key=CONCAT('fg_formation_',friend_groups.group_id)) AS formation_status
                           FROM friend_groups WHERE group_id=%s FOR UPDATE""", (group_id,))
@@ -1534,8 +1681,11 @@ def approve_group_member(group_id, member_user_id):
         if not group or group["host_user_id"] != session["user_id"]:
             flash("你不是這個揪團的團主。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
-        if group["status"] == "cancelled" or group.get("formation_status") == "formed":
+        if group["status"] in ("cancelled", "interrupted") or group.get("formation_status") == "formed":
             flash("這個揪團已確認成團或取消，無法再審核申請。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if _taipei_now() >= _event_start_datetime(group):
+            flash("活動已開始，不能再核准加入申請。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
         cursor.execute("SELECT status FROM friend_group_members WHERE group_id=%s AND user_id=%s", (group_id, member_user_id))
         applicant = cursor.fetchone()
@@ -1585,11 +1735,14 @@ def reject_group_member(group_id, member_user_id):
     if connection is None: return redirect(url_for("friend_groups.index") + "#friend-groups")
     cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT host_user_id, title FROM friend_groups WHERE group_id=%s", (group_id,))
+        cursor.execute("SELECT host_user_id, title, status FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
         group = cursor.fetchone()
         if not group or group["host_user_id"] != session["user_id"]:
             flash("你不是這個揪團的團主。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
+        if group["status"] in ("cancelled", "interrupted"):
+            flash("這個揪團已取消或中止，申請已結束。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
 
         cursor.execute(
             "UPDATE friend_group_members SET status='rejected', responded_at=NOW() WHERE group_id=%s AND user_id=%s AND status='pending'",
@@ -1607,7 +1760,7 @@ def reject_group_member(group_id, member_user_id):
     return redirect(url_for("friend_groups.manage_group", group_id=group_id))
 
 
-def _cancel_group_members(cursor, group_id, group, *, not_formed=False):
+def _cancel_group_members(cursor, group_id, group, *, not_formed=False, reason=""):
     """Cancel a group and revoke linked trip access in the caller's transaction."""
     cursor.execute("SELECT user_id, status FROM friend_group_members WHERE group_id=%s AND status IN ('approved','pending')", (group_id,))
     members = cursor.fetchall()
@@ -1630,7 +1783,7 @@ def _cancel_group_members(cursor, group_id, group, *, not_formed=False):
         else:
             message = f"「{group['title']}」已由團主取消。{detail}"
         send_notification(cursor, member["user_id"], "friend_group", "system",
-                          "揪團未成團" if not_formed else "揪團已取消", message,
+                          "揪團未成團" if not_formed else "揪團已取消", message + f" 原因：{reason}",
                           url_for("friend_groups.group_detail", group_id=group_id))
 
 
@@ -1638,8 +1791,12 @@ def _cancel_group_members(cursor, group_id, group, *, not_formed=False):
 @login_required("member")
 def confirm_group_formation(group_id):
     decision = request.form.get("decision")
+    reason = request.form.get("reason", "").strip()
     if decision not in ("formed", "not_formed"):
         flash("請選擇成團結果。", "error")
+        return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+    if decision == "not_formed" and not 1 <= len(reason) <= 500:
+        flash("請填寫 1～500 字的未成團原因。", "error")
         return redirect(url_for("friend_groups.manage_group", group_id=group_id))
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("friend_groups.index") + "#friend-groups")
@@ -1652,6 +1809,9 @@ def confirm_group_formation(group_id):
             return redirect(url_for("friend_groups.index") + "#friend-groups")
         if group["status"] == "cancelled":
             flash("已取消的揪團無法確認成團。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if group["status"] == "interrupted" or _taipei_now() >= _event_start_datetime(group):
+            flash("活動已開始，不能再確認成團結果。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
         if datetime.now(TAIPEI_TIMEZONE).date() <= _registration_deadline(cursor, group):
             flash("報名截止後才能確認成團結果。", "error")
@@ -1676,7 +1836,8 @@ def confirm_group_formation(group_id):
                                   f"「{group['title']}」已由主揪確認成團，請查看行程與集合資訊。",
                                   url_for("friend_groups.group_detail", group_id=group_id))
         else:
-            _cancel_group_members(cursor, group_id, group, not_formed=True)
+            _cancel_group_members(cursor, group_id, group, not_formed=True, reason=reason)
+            _record_group_event(cursor, group_id, session["user_id"], "not_formed", reason)
         cursor.execute("INSERT INTO app_settings (setting_key, setting_value, updated_by) VALUES (%s,%s,%s)",
                        (_formation_setting_key(group_id), decision, session["user_id"]))
         connection.commit()
@@ -1693,11 +1854,15 @@ def confirm_group_formation(group_id):
 @friend_groups_bp.route("/groups/<int:group_id>/cancel", methods=["POST"])
 @login_required("member")
 def cancel_group(group_id):
+    reason = request.form.get("reason", "").strip()
+    if not 1 <= len(reason) <= 500:
+        flash("請填寫 1～500 字的取消原因。", "error")
+        return redirect(url_for("friend_groups.manage_group", group_id=group_id))
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("friend_groups.index") + "#friend-groups")
     cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT host_user_id, title, trip_id, status FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
+        cursor.execute("SELECT host_user_id, title, trip_id, status, event_date, start_time FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
         group = cursor.fetchone()
         if not group or group["host_user_id"] != session["user_id"]:
             flash("你不是這個揪團的團主。", "error")
@@ -1705,7 +1870,11 @@ def cancel_group(group_id):
         if group["status"] == "cancelled":
             flash("這個揪團已取消。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
-        _cancel_group_members(cursor, group_id, group)
+        if group["status"] == "interrupted" or _taipei_now() >= _event_start_datetime(group):
+            flash("活動已開始，請使用「中止活動」並保留參與紀錄。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        _cancel_group_members(cursor, group_id, group, reason=reason)
+        _record_group_event(cursor, group_id, session["user_id"], "cancelled", reason)
         cursor.execute("DELETE FROM app_settings WHERE setting_key=%s", (_formation_setting_key(group_id),))
         connection.commit()
         flash("揪團已取消。", "success")
@@ -1714,6 +1883,55 @@ def cancel_group(group_id):
     finally:
         cursor.close(); connection.close()
     return redirect(url_for("friend_groups.index") + "#friend-groups")
+
+
+@friend_groups_bp.route("/groups/<int:group_id>/interrupt", methods=["POST"])
+@login_required("member")
+def interrupt_group(group_id):
+    reason = request.form.get("reason", "").strip()
+    if not 1 <= len(reason) <= 500:
+        flash("請填寫 1～500 字的中止原因。", "error")
+        return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("friend_groups.index") + "#friend-groups")
+    cursor = connection.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT * FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
+        group = cursor.fetchone()
+        if not group or group["host_user_id"] != session["user_id"]:
+            flash("只有主揪能中止活動。", "error")
+            return redirect(url_for("friend_groups.index") + "#friend-groups")
+        now = _taipei_now()
+        if group["status"] not in ("open", "closed") or not (_event_start_datetime(group) <= now < _group_end_datetime(group)):
+            flash("只有進行中的揪團可以中止。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if not _interrupted_status_supported(cursor):
+            flash("資料庫尚未更新活動中止狀態，請先由資料庫管理員執行更新檔。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        cursor.execute("SELECT user_id,status FROM friend_group_members WHERE group_id=%s AND status IN ('approved','pending')", (group_id,))
+        recipients = cursor.fetchall()
+        cursor.execute("UPDATE friend_groups SET status='interrupted' WHERE group_id=%s", (group_id,))
+        cursor.execute("UPDATE friend_group_members SET status='rejected',responded_at=NOW() WHERE group_id=%s AND status='pending'", (group_id,))
+        if group.get("trip_id"):
+            cursor.execute("""UPDATE trip_members SET member_role='viewer'
+                              WHERE trip_id=%s AND member_role='editor' AND join_status='accepted'
+                                AND user_id IN (SELECT user_id FROM friend_group_members
+                                                WHERE group_id=%s AND status='approved')""",
+                           (group["trip_id"], group_id))
+        _record_group_event(cursor, group_id, session["user_id"], "interrupted", reason)
+        for member in recipients:
+            send_notification(cursor, member["user_id"], "friend_group", "system", "揪團活動已中止",
+                              f"「{group['title']}」已由主揪中止。原因：{reason}。已加入者仍可查看原行程及分帳紀錄。",
+                              url_for("friend_groups.group_detail", group_id=group_id))
+        connection.commit()
+        flash("活動已中止，參與紀錄和連動行程已保留。", "success")
+    except Exception as error:
+        connection.rollback()
+        current_app.logger.exception("中止揪團失敗 group_id=%s: %s", group_id, error)
+        flash("中止失敗，請稍後再試。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return redirect(url_for("friend_groups.manage_group", group_id=group_id))
 
 
 @friend_groups_bp.route("/groups/<int:group_id>/restore", methods=["POST"])
@@ -1760,6 +1978,7 @@ def restore_group(group_id):
               )
         """, (group["trip_id"], group_id))
         cursor.execute("DELETE FROM app_settings WHERE setting_key=%s", (_formation_setting_key(group_id),))
+        _record_group_event(cursor, group_id, session["user_id"], "restored")
         cursor.execute("SELECT user_id FROM friend_group_members WHERE group_id=%s AND status='approved'", (group_id,))
         for member in cursor.fetchall():
             send_notification(cursor, member["user_id"], "friend_group", "system", "揪團已恢復",
@@ -1784,11 +2003,17 @@ def delete_group(group_id):
     if connection is None: return redirect(url_for("friend_groups.index") + "#friend-groups")
     cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT host_user_id, status FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
+        cursor.execute("SELECT host_user_id, status, event_date, start_time FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
         group = cursor.fetchone()
         if not group or group["host_user_id"] != session["user_id"] or group["status"] != "cancelled":
             flash("只有團主可以刪除已取消的揪團。", "error")
             return redirect(url_for("friend_groups.index") + "#friend-groups")
+        if _taipei_now() >= _event_start_datetime(group):
+            flash("活動已開始，揪團紀錄不可永久刪除。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if not _empty_group(cursor, group_id):
+            flash("已有申請、相簿、評價或檢舉紀錄，不能永久刪除這個揪團。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
         cursor.execute("SELECT stored_name FROM friend_group_album_photos WHERE group_id=%s", (group_id,))
         photo_names = [row["stored_name"] for row in cursor.fetchall()]
         cursor.execute("DELETE FROM app_settings WHERE setting_key=%s", (f"friend_group_deadline_{group_id}",))
@@ -1830,8 +2055,11 @@ def edit_group(group_id):
         if request.method == "GET":
             _registration_deadline(cursor, group)
             return render_template("member/friend_groups/group_edit.html", group=group)
-        if group["status"] == "cancelled":
+        if group["status"] in ("cancelled", "interrupted"):
             flash("已取消的揪團不能修改。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
+        if _group_finished(group):
+            flash("已結束的揪團不能再修改招募資料。", "error")
             return redirect(url_for("friend_groups.manage_group", group_id=group_id))
         title = request.form.get("title", "").strip()[:150]
         description = request.form.get("description", "").strip()[:2000]
@@ -1839,6 +2067,8 @@ def edit_group(group_id):
         meeting_info = request.form.get("meeting_info", "").strip()[:1000]
         start_raw = request.form.get("event_date", "").strip()
         end_raw = request.form.get("end_date", "").strip() or start_raw
+        start_time = request.form.get("start_time", "").strip() or None
+        end_time = request.form.get("end_time", "").strip() or None
         capacity_raw = request.form.get("capacity", "").strip()
         lead_raw = request.form.get("registration_lead_days", "2")
         status = request.form.get("status", "open")
@@ -1858,6 +2088,16 @@ def edit_group(group_id):
             raise ValueError("請填寫有效日期。") from error
         if end_date < start_date:
             raise ValueError("結束日期不能早於開始日期。")
+        if not start_time:
+            raise ValueError("請填寫活動開始時間。")
+        try:
+            time.fromisoformat(start_time)
+            if end_time:
+                time.fromisoformat(end_time)
+        except ValueError as error:
+            raise ValueError("請填寫有效的活動時間。") from error
+        if end_time and end_date == start_date and time.fromisoformat(end_time) <= time.fromisoformat(start_time):
+            raise ValueError("結束時間必須晚於開始時間。")
         if lead_raw not in ("2", "3"):
             raise ValueError("請選擇提前 2 天或 3 天截止報名。")
         if status == "open" and start_date - timedelta(days=int(lead_raw)) < date.today():
@@ -1882,14 +2122,16 @@ def edit_group(group_id):
         _registration_deadline(cursor, group)
         changed = (title != group["title"] or location != (group["location"] or "")
                    or start_date != group["event_date"] or end_date != (group["end_date"] or group["event_date"])
+                   or start_time != format_hm(group.get("start_time"))
+                   or (end_time or "") != format_hm(group.get("end_time"))
                    or status != group["status"] or meeting_info != (group["meeting_info"] or "")
                    or int(lead_raw) != (group.get("registration_lead_days") or 2))
         cursor.execute("""
             UPDATE friend_groups SET title=%s, description=%s, location=%s, meeting_info=%s,
-              event_date=%s, end_date=%s, capacity=%s, status=%s, show_member_list=%s
+              event_date=%s, end_date=%s, start_time=%s, end_time=%s, capacity=%s, status=%s, show_member_list=%s
             WHERE group_id=%s
         """, (title, description or None, location or None, meeting_info or None,
-              start_date, end_date, capacity, status, 1 if request.form.get("show_member_list") == "1" else 0, group_id))
+              start_date, end_date, start_time, end_time, capacity, status, 1 if request.form.get("show_member_list") == "1" else 0, group_id))
         cursor.execute("""INSERT INTO app_settings (setting_key,setting_value,updated_by) VALUES (%s,%s,%s)
                           ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), updated_by=VALUES(updated_by)""",
                        (f"friend_group_deadline_{group_id}", lead_raw, session["user_id"]))
@@ -1963,11 +2205,14 @@ def remove_group_member(group_id, member_user_id):
     if connection is None: return redirect(url_for("friend_groups.index"))
     cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT host_user_id, trip_id, title FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
+        cursor.execute("SELECT host_user_id, trip_id, title, status, event_date, start_time FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
         group = cursor.fetchone()
         if not group or group["host_user_id"] != session["user_id"]:
             flash("只有團主可以移除成員。", "error")
             return redirect(url_for("friend_groups.index"))
+        if group["status"] not in ("open", "closed") or _taipei_now() >= _event_start_datetime(group):
+            flash("活動已開始或結束，不能移除參與紀錄；如有安全問題請向管理員回報。", "error")
+            return redirect(url_for("friend_groups.manage_group", group_id=group_id))
         cursor.execute("UPDATE friend_group_members SET status='left', show_profile=0, responded_at=NOW() WHERE group_id=%s AND user_id=%s AND status='approved'",
                        (group_id, member_user_id))
         if not cursor.rowcount:

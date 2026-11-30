@@ -10,7 +10,7 @@
             <div class="group-manage-meta">
                 <span>📅 {{ group.event_date }}</span>
                 {% if group.location %}<span>📍 {{ group.location }}</span>{% endif %}
-                <span class="status-tag">{{ '未成團' if group.formation_status == 'not_formed' else '已取消' if group.status == 'cancelled' else '已成團' if group.formation_status == 'formed' else '已結束' if can_mark_no_show else {'open':'開放中','closed':'已關閉'}[group.status] }}</span>
+                <span class="status-tag">{{ group.display_status or ('已取消' if group.status == 'cancelled' else '開放報名') }}</span>
             </div>
         </div>
 
@@ -37,12 +37,17 @@
                 </form>
                 {% endif %}
             </div>
-            <div class="group-manage-danger group-manage-danger-card">
+            {% if can_delete %}<div class="group-manage-danger group-manage-danger-card">
                 <div><strong>永久刪除揪團</strong><p>申請、相簿、評價與檢舉資料會永久移除；原行程會保留。</p></div>
                 <form method="post" action="{{ url_for('friend_groups.delete_group', group_id=group.group_id) }}" onsubmit="return confirm('確定永久刪除這個揪團及其申請、相簿、評價與檢舉資料嗎？這項操作無法復原。')">
                     <button class="member-btn danger small" type="submit">刪除揪團</button>
                 </form>
-            </div>
+            </div>{% else %}<p class="form-hint">已有參與或活動紀錄的揪團會保留，不能永久刪除。</p>{% endif %}
+        </div>
+        {% elif group.status == 'interrupted' %}
+        <div class="group-manage-active">
+            <p class="form-hint">活動已中止；申請、團員、評價與檢舉資料保留，已加入團員可查看原行程及分帳。</p>
+            {% if group.trip_id %}<a class="member-btn outline" href="{{ url_for('member.trip_detail', trip_id=group.trip_id, from_group=group.group_id) }}">查看原行程 →</a>{% endif %}
         </div>
         {% else %}
         <div class="group-manage-active">
@@ -53,23 +58,30 @@
             </div>
             {% endif %}
             <div class="group-manage-tools">
-                {% if group.trip_id %}
+                {% if group.trip_id and (can_cancel or can_interrupt) %}
                 <div class="group-manage-tool-card">
                     <div><h2>團員權限</h2><p>設定團員能查看行程，或一起編輯行程。</p></div>
                     <a class="member-btn outline" href="{{ url_for('friend_groups.group_permissions', group_id=group.group_id) }}">設定權限 →</a>
                 </div>
                 {% endif %}
-                <div class="group-manage-tool-card">
+                {% if can_cancel or can_interrupt %}<div class="group-manage-tool-card">
                     <div><h2>揪團資訊</h2><p>修改揪團內容，以及參加者名單的顯示方式。</p></div>
                     <a class="member-btn outline" href="{{ url_for('friend_groups.edit_group', group_id=group.group_id) }}">編輯揪團 →</a>
-                </div>
+                </div>{% endif %}
             </div>
-            <div class="group-manage-danger group-manage-danger-card">
-                <div><strong>取消揪團</strong><p>會通知已加入與待審核的會員，並停止團員使用連動行程與聊天室；行程資料仍由你保留。</p></div>
-                <form method="post" action="{{ url_for('friend_groups.cancel_group', group_id=group.group_id) }}" onsubmit="return confirm('確定要取消揪團並停止團員使用連動行程嗎？')">
+            {% if can_cancel %}<div class="group-manage-danger group-manage-danger-card">
+                <div><strong>取消揪團</strong><p>活動開始前可取消；會通知已加入與待審核的會員，並停止團員使用連動行程與聊天室。</p></div>
+                <form method="post" action="{{ url_for('friend_groups.cancel_group', group_id=group.group_id) }}" onsubmit="return confirm('確定要取消揪團並通知申請者嗎？')">
+                    <label>取消原因 <textarea name="reason" maxlength="500" required rows="2" placeholder="例如：天氣因素取消"></textarea></label>
                     <button class="member-btn danger small" type="submit">取消揪團</button>
                 </form>
-            </div>
+            </div>{% elif can_interrupt %}<div class="group-manage-danger group-manage-danger-card">
+                <div><strong>中止活動</strong><p>活動已開始；中止後停止招募，但保留團員的行程、相簿及分帳紀錄。</p></div>
+                <form method="post" action="{{ url_for('friend_groups.interrupt_group', group_id=group.group_id) }}" onsubmit="return confirm('確定要中止活動並通知團員嗎？')">
+                    <label>中止原因 <textarea name="reason" maxlength="500" required rows="2" placeholder="例如：現場天候不佳"></textarea></label>
+                    <button class="member-btn danger small" type="submit">中止活動</button>
+                </form>
+            </div>{% elif group.display_status == '活動進行中' and not interruption_ready %}<p class="form-hint">資料庫尚未更新活動中止狀態，需請資料庫管理員先執行更新檔。</p>{% else %}<p class="form-hint">活動已結束並保留在歷史紀錄中，不能取消或刪除。</p>{% endif %}
         </div>
         {% endif %}
     </section>
@@ -77,13 +89,17 @@
     {% if registration_deadline is defined %}
     <section class="panel" aria-label="確認成團結果">
         <h2>確認成團結果</h2>
-        <p class="form-hint">報名截止：{{ registration_deadline }} · 已加入 {{ approved_count }} 人 · 待審核 {{ pending_count }} 人</p>
+        <p class="form-hint">報名截止：{{ registration_deadline }} 23:59（台灣時間） · 已加入 {{ approved_count }} 人 · 待審核 {{ pending_count }} 人</p>
         {% if group.formation_status == 'formed' %}
         <p>主揪已確認成團，已加入的團員已收到通知。這個揪團不再接受新申請。</p>
         {% elif group.formation_status == 'not_formed' %}
         <p>主揪已確認未成團，申請者已收到通知，團員的行程與聊天室權限已停止。</p>
         {% elif group.status == 'cancelled' %}
         <p>這個揪團已取消，無須再確認成團結果。</p>
+        {% elif group.status == 'interrupted' %}
+        <p>活動已中止，不能再確認成團結果。</p>
+        {% elif group.display_status == '已結束' %}
+        <p>活動已結束，不能再確認成團結果。</p>
         {% elif today <= registration_deadline %}
         <p>報名截止日結束後，這裡會開放主揪確認是否成團。</p>
         {% else %}
@@ -95,6 +111,7 @@
             </form>
             <form method="post" action="{{ url_for('friend_groups.confirm_group_formation', group_id=group.group_id) }}" onsubmit="return confirm('確認未成團後將通知所有申請者，並停止團員使用連動行程。確定嗎？')">
                 <input type="hidden" name="decision" value="not_formed">
+                <label>未成團原因 <textarea name="reason" maxlength="500" required rows="2" placeholder="例如：報名人數不足"></textarea></label>
                 <button class="member-btn outline" type="submit">無法成團</button>
             </form>
         </div>
@@ -117,7 +134,9 @@
             </div>
             {% endif %}
             {% if member.status == 'approved' %}
+            {% if can_cancel %}
             <div class="trip-member-actions"><form method="post" action="{{ url_for('friend_groups.remove_group_member', group_id=group.group_id, member_user_id=member.user_id) }}" onsubmit="return confirm('移除後，此人將失去行程、聊天室及相簿權限。確定嗎？')"><button class="member-btn danger small" type="submit">移除成員</button></form></div>
+            {% endif %}
             {% if can_mark_attended or can_mark_no_show %}
             <form method="post" action="{{ url_for('friend_groups.set_group_member_attendance', group_id=group.group_id, member_user_id=member.user_id) }}" class="trip-member-actions group-attendance-actions">
                 {% if can_mark_attended %}
@@ -134,5 +153,8 @@
         <p class="muted">目前還沒有人申請加入。</p>
         {% endfor %}
     </div>
+    {% if lifecycle_events %}<section class="panel"><h2>處理紀錄</h2>
+        {% for event in lifecycle_events %}<p class="form-hint">{{ event.created_at }} · {{ {'cancelled':'取消揪團','interrupted':'中止活動','restored':'恢復揪團','not_formed':'確認未成團'}[event.event_type] }}{% if event.reason %} · 原因：{{ event.reason }}{% endif %}</p>{% endfor %}
+    </section>{% endif %}
 </div>
 {% endblock %}

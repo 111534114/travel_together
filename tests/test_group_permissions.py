@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 from unittest.mock import MagicMock, patch
 
 from app import app
@@ -25,7 +26,7 @@ class GroupPermissionsTests(unittest.TestCase):
         )
 
     def test_host_gets_separate_edit_page_with_approved_members(self):
-        connection, cursor = self._connection([{"group_id": 3, "host_user_id": 7, "trip_id": 11, "trip_owner_id": 7, "title": "宜蘭一日遊"}])
+        connection, cursor = self._connection([{"group_id": 3, "host_user_id": 7, "trip_id": 11, "trip_owner_id": 7, "title": "宜蘭一日遊", "status": "open", "event_date": date(2099, 1, 5), "end_date": None, "end_time": None}])
         cursor.fetchall.return_value = [{"user_id": 8, "nickname": "旅伴", "full_name": "旅伴", "avatar_path": "uploads/avatars/updated.webp", "member_role": "viewer"}]
         access, enabled, bound = self._group_access(connection)
         with access, enabled, bound:
@@ -44,7 +45,7 @@ class GroupPermissionsTests(unittest.TestCase):
 
     def test_host_can_save_role_and_returns_to_permissions_page(self):
         connection, cursor = self._connection([
-            {"host_user_id": 7, "trip_id": 11, "trip_owner_id": 7},
+            {"host_user_id": 7, "trip_id": 11, "trip_owner_id": 7, "status": "open", "event_date": date(2099, 1, 5), "end_date": None, "end_time": None},
             {"trip_member_id": 25},
         ])
         access, enabled, bound = self._group_access(connection)
@@ -59,7 +60,7 @@ class GroupPermissionsTests(unittest.TestCase):
     def test_other_member_and_unapproved_member_cannot_change_roles(self):
         for rows in ([{"host_user_id": 9, "trip_id": 11, "trip_owner_id": 9}],
                      [{"host_user_id": 7, "trip_id": 11, "trip_owner_id": 9}],
-                     [{"host_user_id": 7, "trip_id": 11, "trip_owner_id": 7}, None]):
+                     [{"host_user_id": 7, "trip_id": 11, "trip_owner_id": 7, "status": "open", "event_date": date(2099, 1, 5), "end_date": None, "end_time": None}, None]):
             with self.subTest(rows=rows):
                 connection, cursor = self._connection(rows)
                 access, enabled, bound = self._group_access(connection)

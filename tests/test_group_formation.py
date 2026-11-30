@@ -37,11 +37,12 @@ class GroupFormationTests(unittest.TestCase):
         cursor.fetchall.side_effect = [counts, members or []]
         connection = MagicMock()
         connection.cursor.return_value = cursor
-        with app.test_request_context("/member/friend-groups/groups/8/formation", method="POST", data={"decision": decision}):
+        with app.test_request_context("/member/friend-groups/groups/8/formation", method="POST", data={"decision": decision, "reason": "人數不足"}):
             session.update(user_id=1, role="member")
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
                  patch("blueprints.friend_groups._registration_deadline", return_value=deadline), \
-                 patch("blueprints.friend_groups.send_notification") as notify:
+                 patch("blueprints.friend_groups.send_notification") as notify, \
+                 patch("blueprints.friend_groups._lifecycle_table_exists", return_value=True):
                 response = confirm_group_formation(8)
         return response, cursor, connection, notify
 

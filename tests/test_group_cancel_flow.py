@@ -25,7 +25,8 @@ class GroupCancelFlowTests(unittest.TestCase):
         with app.test_request_context("/member/friend-groups/groups/8"):
             session.update(user_id=2, role="member")
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
-                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}):
+                 patch("blueprints.friend_groups._host_tier", return_value={"level": 1, "label": "新手團長", "avg_rating": None}), \
+                 patch("blueprints.friend_groups._group_lifecycle_events", return_value=[]):
                 html = group_detail(8)
         self.assertIn("撤回申請", html)
         self.assertIn("已關閉", html)
@@ -35,6 +36,7 @@ class GroupCancelFlowTests(unittest.TestCase):
         cursor = MagicMock()
         cursor.fetchone.return_value = {
             "host_user_id": 1, "title": "宜蘭行", "trip_id": 9, "status": "open",
+            "event_date": date(2099, 1, 5), "start_time": "09:00",
         }
         cursor.fetchall.return_value = [
             {"user_id": 2, "status": "approved"},
@@ -42,17 +44,20 @@ class GroupCancelFlowTests(unittest.TestCase):
         ]
         connection = MagicMock()
         connection.cursor.return_value = cursor
-        with app.test_request_context("/member/friend-groups/groups/8/cancel", method="POST"):
+        with app.test_request_context("/member/friend-groups/groups/8/cancel", method="POST", data={"reason": "天氣不佳"}):
             session.update(user_id=1, role="member")
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
-                 patch("blueprints.friend_groups.send_notification") as notify:
+                 patch("blueprints.friend_groups.send_notification") as notify, \
+                 patch("blueprints.friend_groups._lifecycle_table_exists", return_value=True):
                 response = cancel_group(8)
         self.assertEqual(response.status_code, 302)
         connection.commit.assert_called_once()
         queries = [call.args[0] for call in cursor.execute.call_args_list]
         self.assertTrue(any("UPDATE trip_members SET join_status='removed'" in query for query in queries))
         self.assertTrue(any("SET status='rejected'" in query and "status='pending'" in query for query in queries))
+        self.assertTrue(any("INSERT INTO friend_group_lifecycle_events" in query for query in queries))
         self.assertEqual([call.args[1] for call in notify.call_args_list], [2, 3])
+        self.assertTrue(all("天氣不佳" in call.args[5] for call in notify.call_args_list))
 
     def test_cancelled_member_cannot_access_private_group_content(self):
         cursor = MagicMock()

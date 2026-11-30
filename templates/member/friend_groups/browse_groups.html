@@ -15,7 +15,7 @@
             <div class="trip-content">
                 <h3>{{ group.title }}</h3>
                 <p class="location">{{ group.event_date }}{% if group.end_date and group.end_date != group.event_date %} ～ {{ group.end_date }}{% endif %}{% if group.location %} · {{ group.location }}{% endif %} · 團主 {{ group.nickname or group.full_name }}（Lv.{{ group.host_tier.level }} {{ group.host_tier.label }}）</p>
-                <div class="trip-details"><span>{{ group.member_count }}{% if group.capacity %} / {{ group.capacity }}{% endif %} 人</span></div>
+                <div class="trip-details"><span>{{ group.member_count }}{% if group.capacity %} / {{ group.capacity }}{% endif %} 人</span><span class="status-tag">{{ group.display_status }}</span></div>
             </div>
         </article>
         {% endfor %}

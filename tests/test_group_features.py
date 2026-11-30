@@ -120,7 +120,10 @@ class GroupFeatureTests(unittest.TestCase):
 
     def test_host_deletes_cancelled_group_without_deleting_linked_trip(self):
         cursor = MagicMock()
-        cursor.fetchone.return_value = {"host_user_id": 2, "status": "cancelled"}
+        cursor.fetchone.side_effect = [
+            {"host_user_id": 2, "status": "cancelled", "event_date": date(2099, 1, 5), "start_time": "09:00"},
+            {"applications": 0, "photos": 0, "reviews": 0, "trip_reviews": 0, "reports": 0},
+        ]
         cursor.fetchall.return_value = []
         connection = MagicMock()
         connection.cursor.return_value = cursor
@@ -329,7 +332,8 @@ class GroupFeatureTests(unittest.TestCase):
     def test_approval_adds_viewer_to_linked_trip(self):
         cursor = MagicMock()
         cursor.fetchone.side_effect = [
-            {"host_user_id": 1, "title": "測試團", "capacity": 5, "trip_id": 8, "status": "open"},
+            {"host_user_id": 1, "title": "測試團", "capacity": 5, "trip_id": 8, "status": "open",
+             "event_date": date(2099, 1, 5), "start_time": "09:00"},
             {"status": "pending"}, {"c": 0},
         ]
         connection = MagicMock()

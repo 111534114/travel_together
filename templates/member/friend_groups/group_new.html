@@ -21,7 +21,7 @@
             {% if tier.allow_multi_day %}
             <label>結束日期（選填，不填代表單日）<input type="date" name="end_date"></label>
             {% endif %}
-            <label>活動開始時間（非報名截止）<input type="time" name="start_time"></label>
+            <label>活動開始時間 *（非報名截止）<input type="time" name="start_time" required></label>
             <label>活動結束時間<input type="time" name="end_time"></label>
             <label>地點<input name="location" maxlength="255"></label>
             <label>團員名額（不含主揪）{% if tier.level == 1 %}（最多 {{ tier.max_capacity }} 人）<input type="number" min="1" max="{{ tier.max_capacity }}" name="capacity" placeholder="最多 {{ tier.max_capacity }} 人"></label>{% else %}（留空不限制）<input type="number" min="1" name="capacity"></label>{% endif %}

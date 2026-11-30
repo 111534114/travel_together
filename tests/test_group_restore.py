@@ -41,7 +41,8 @@ class GroupRestoreTests(unittest.TestCase):
             with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
                  patch("blueprints.friend_groups._can_restore_group", return_value=restorable), \
                  patch("blueprints.friend_groups._registration_deadline", return_value=deadline), \
-                 patch("blueprints.friend_groups.send_notification") as notify:
+                 patch("blueprints.friend_groups.send_notification") as notify, \
+                 patch("blueprints.friend_groups._lifecycle_table_exists", return_value=True):
                 response = restore_group(8)
         return response, cursor, connection, notify
 

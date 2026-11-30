@@ -117,6 +117,7 @@
 {% if ledger is not defined %}{% set ledger = {'days': [], 'total': 0, 'mine': 0, 'i_owe': 0, 'owed_to_me': 0, 'settlements': [], 'count': 0} %}{% endif %}{% if ledger_rates is not defined %}{% set ledger_rates = {} %}{% endif %}{% if expense_categories is not defined %}{% set expense_categories = [] %}{% endif %}{% if ledger_currencies is not defined %}{% set ledger_currencies = [{'code': trip.currency, 'label': trip.currency}] %}{% endif %}{% if ledger_default_date is not defined %}{% set ledger_default_date = trip.start_date %}{% endif %}
 <section class="panel trip-tab-panel ledger" id="budget" data-ledger
   data-me="{{ session.user_id }}" data-trip-currency="{{ trip.currency }}"
+  data-zero-decimal="{{ ledger_zero_decimal|join(',') }}"
   data-rates='{{ ledger_rates|tojson|forceescape }}'
   data-default-date="{{ ledger_default_date.isoformat() }}"
   data-save-url="{{ url_for('member.save_ledger_expense', trip_id=trip.trip_id) }}"

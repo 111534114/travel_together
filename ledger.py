@@ -22,6 +22,8 @@ CURRENCY_LABELS = {
     "TWD": "新台幣", "JPY": "日圓", "KRW": "韓元", "USD": "美元", "EUR": "歐元", "HKD": "港幣", "CNY": "人民幣",
     "THB": "泰銖", "SGD": "新加坡幣", "VND": "越南盾", "MYR": "馬幣", "GBP": "英鎊", "AUD": "澳幣",
 }
+# 沒有小數位的幣別(日圓、韓元、越南盾實際流通都沒有角分)，記帳金額只能輸入整數
+ZERO_DECIMAL_CURRENCIES = {"JPY", "KRW", "VND"}
 WEEKDAYS = "一二三四五六日"
 CENT = Decimal("0.01")
 

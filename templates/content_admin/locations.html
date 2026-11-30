@@ -7,17 +7,34 @@
 
 {% block content %}
 
-<div class="admin-section">
+<div id="jump-top" style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px;">
+    <a href="#countries-section" class="small-button" style="color:#fff;">↓ 國家清單</a>
+    <a href="#cities-section" class="small-button" style="color:#fff;">↓ 城市清單</a>
+    <a href="#trash-section" class="small-button" style="color:#fff;">↓ 回收桶</a>
+</div>
+
+<div class="admin-section" id="countries-section">
 
     <div class="section-title">
         <h2>國家</h2>
         <span>共 {{ countries|length }} 筆</span>
     </div>
 
+    <form id="bulkImportCitiesForm" method="POST" action="{{ url_for('locations.bulk_import_preset_cities') }}"
+          onsubmit="return confirm('將會依序幫勾選的國家匯入城市清單(已經有的城市不會重複新增)，一次最多處理 15 個國家，確定要匯入嗎？');"></form>
+
+    <div class="filter-form" style="margin-bottom:10px; justify-content:space-between;">
+        <label style="display:flex; align-items:center; gap:6px;">
+            <input type="checkbox" id="selectAllCountries"> 全選 / 取消全選
+        </label>
+        <button type="submit" form="bulkImportCitiesForm" class="small-button">⚡ 匯入勾選國家的城市（一次最多15個）</button>
+    </div>
+
     <div class="table-container">
         <table class="admin-table">
             <thead>
             <tr>
+                <th style="width:36px;"></th>
                 <th>國家名稱</th>
                 <th>城市數</th>
                 <th>操作</th>
@@ -26,6 +43,7 @@
             <tbody>
             {% for country in countries %}
             <tr>
+                <td><input type="checkbox" name="country_ids" value="{{ country.country_id }}" form="bulkImportCitiesForm" class="country-select-box"></td>
                 <td>
                     <form method="POST" action="{{ url_for('locations.edit_country', country_id=country.country_id) }}" class="inline-form">
                         <input type="text" name="name" value="{{ country.name }}" required style="width:220px;">
@@ -43,7 +61,7 @@
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="3" class="empty-data">尚未新增國家</td></tr>
+            <tr><td colspan="4" class="empty-data">尚未新增國家</td></tr>
             {% endfor %}
             </tbody>
         </table>
@@ -57,17 +75,57 @@
     <form id="importWorldCountriesForm" method="POST" action="{{ url_for('locations.import_world_countries') }}"
           onsubmit="return confirm('將會一次新增世界各國，已經存在的國家不會重複新增，確定要匯入嗎？');"></form>
 
+    <script>
+        document.getElementById('selectAllCountries').addEventListener('change', function () {
+            var checked = this.checked;
+            document.querySelectorAll('.country-select-box').forEach(function (box) { box.checked = checked; });
+        });
+    </script>
+
+    <p style="margin-top:14px;"><a href="#jump-top" class="small-button" style="color:#fff;">↑ 回到最上面</a></p>
+
 </div>
 
-<div class="admin-section">
+<div class="admin-section" id="cities-section">
 
     <div class="section-title">
         <h2>城市</h2>
         <span>共 {{ cities|length }} 筆</span>
     </div>
 
+    <style>
+        .location-step-label { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #5d7275; }
+        .location-picker-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .location-picker-row .small-button { margin: 0; }
+        .location-picker-row .small-button.is-picked { background: #066275; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #066275; }
+        .location-picker-row .small-button small { opacity: .8; font-weight: 400; }
+        /* .small-button 自己設了 display:inline-block，會蓋掉瀏覽器預設的 [hidden]{display:none}，
+           這裡要用更高優先權強制蓋回去，不然按 hidden 屬性不會真的隱藏 */
+        .location-picker-row .small-button[hidden] { display: none !important; }
+    </style>
+
+    <div class="location-step">
+        <p class="location-step-label">1️⃣ 先選大洲</p>
+        <div class="location-picker-row" id="continentPicker">
+            {% for continent in world_continents %}
+            <button type="button" class="small-button location-continent-btn" data-continent="{{ continent }}" style="color:#fff;">{{ continent }}</button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="location-step" id="countryPickerStep" hidden>
+        <p class="location-step-label">2️⃣ 再選國家</p>
+        <div class="location-picker-row" id="countryPicker">
+            {% for group in location_groups %}
+            <button type="button" class="small-button location-country-btn" data-continent="{{ group.continent }}" data-country-id="{{ group.country.country_id }}" style="color:#fff;" hidden>{{ group.country.name }}<small>（{{ group.country.city_count }}）</small></button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <p class="empty-data" id="cityPickerHint">👆 請先選大洲，再選國家，下面就會顯示那個國家的城市清單。</p>
+
     {% for group in location_groups %}
-    <div class="location-country-group">
+    <div class="location-country-group" data-country-id="{{ group.country.country_id }}" hidden>
         <div class="location-country-header">
             <h3>{{ group.country.name }}</h3>
             <span>{{ group.country.city_count }} 個城市</span>
@@ -96,6 +154,46 @@
     <p class="empty-data">請先新增國家</p>
     {% endfor %}
 
+    <script>
+        (function () {
+            var continentBtns = document.querySelectorAll('.location-continent-btn');
+            var countryBtns = document.querySelectorAll('.location-country-btn');
+            var countryGroups = document.querySelectorAll('.location-country-group');
+            var countryStep = document.getElementById('countryPickerStep');
+            var hint = document.getElementById('cityPickerHint');
+
+            function hideAllCityGroups() {
+                countryGroups.forEach(function (g) { g.hidden = true; });
+            }
+
+            continentBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    continentBtns.forEach(function (b) { b.classList.remove('is-picked'); });
+                    btn.classList.add('is-picked');
+                    var continent = btn.dataset.continent;
+                    countryBtns.forEach(function (cBtn) {
+                        cBtn.hidden = cBtn.dataset.continent !== continent;
+                        cBtn.classList.remove('is-picked');
+                    });
+                    countryStep.hidden = false;
+                    hideAllCityGroups();
+                    hint.hidden = false;
+                    hint.textContent = '👆 請選擇「' + continent + '」底下想找的國家。';
+                });
+            });
+
+            countryBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    countryBtns.forEach(function (b) { b.classList.remove('is-picked'); });
+                    btn.classList.add('is-picked');
+                    var countryId = btn.dataset.countryId;
+                    countryGroups.forEach(function (g) { g.hidden = g.dataset.countryId !== countryId; });
+                    hint.hidden = true;
+                });
+            });
+        })();
+    </script>
+
     <form method="POST" action="{{ url_for('locations.create_city') }}" class="filter-form" style="margin-top:18px;">
         <select name="country_id" required>
             <option value="">選擇國家</option>
@@ -108,9 +206,11 @@
         <button type="submit">＋ 新增城市</button>
     </form>
 
+    <p style="margin-top:14px;"><a href="#jump-top" class="small-button" style="color:#fff;">↑ 回到最上面</a></p>
+
 </div>
 
-<div class="admin-section">
+<div class="admin-section" id="trash-section">
 
     <div class="section-title">
         <h2>🗑️ 回收桶</h2>
@@ -180,6 +280,8 @@
             </tbody>
         </table>
     </div>
+
+    <p style="margin-top:14px;"><a href="#jump-top" class="small-button" style="color:#fff;">↑ 回到最上面</a></p>
 
 </div>
 

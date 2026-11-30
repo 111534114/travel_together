@@ -5,6 +5,7 @@
 
     var me = Number(root.dataset.me);
     var tripCurrency = root.dataset.tripCurrency;
+    var zeroDecimalCurrencies = (root.dataset.zeroDecimal || '').split(',').filter(Boolean);
     var rates = {};
     try { rates = JSON.parse(root.dataset.rates || '{}'); } catch (e) { rates = {}; }
     var saveUrl = root.dataset.saveUrl;
@@ -51,7 +52,18 @@
         return amount / rates[code] * rates[tripCurrency];
     }
 
+    // 日圓、韓元、越南盾這種沒有小數位的幣別，金額欄只能打整數；換到這種幣別時順便把已經打的小數位四捨五入掉
+    function applyAmountStep() {
+        var isZeroDecimal = zeroDecimalCurrencies.indexOf(currencySelect.value) !== -1;
+        amountInput.step = isZeroDecimal ? '1' : '0.01';
+        amountInput.min = isZeroDecimal ? '1' : '0.01';
+        if (isZeroDecimal && amountInput.value && amountInput.value.indexOf('.') !== -1) {
+            amountInput.value = String(Math.round(parseFloat(amountInput.value)) || '');
+        }
+    }
+
     function refreshHints() {
+        applyAmountStep();
         var amount = parseFloat(amountInput.value) || 0;
         var code = currencySelect.value;
         var converted = toTrip(amount, code);

@@ -66,7 +66,7 @@ _ENDPOINT_ACTIONS = {
     "locations": {
         "create_country": "create", "create_city": "create",
         "import_world_countries": "create",
-        "import_preset_cities": "create", "edit_country": "edit",
+        "import_preset_cities": "create", "bulk_import_preset_cities": "create", "edit_country": "edit",
         "edit_city": "edit", "restore_country": "edit", "restore_city": "edit",
         "delete_country": "delete", "delete_city": "delete",
         "permanently_delete_country": "delete", "permanently_delete_city": "delete",

@@ -62,38 +62,46 @@ PRESET_CITIES = {  # 定義常見國家的完整城市/行政區清單，讓內�
     ],
 }
 
-WORLD_COUNTRIES = (  # 全世界國家(含常見旅遊目的地)清單，供「一鍵匯入全世界國家」使用；新增後可再對每個國家按「一鍵匯入所有城市」補城市
-    # 亞洲
-    "台灣", "中國", "香港", "澳門", "日本", "南韓", "北韓", "蒙古國", "印度", "印度尼西亞",
-    "伊朗", "伊拉克", "以色列", "約旦", "哈薩克", "吉爾吉斯", "塔吉克", "土庫曼", "烏茲別克",
-    "寮國", "黎巴嫩", "馬來西亞", "馬爾地夫", "緬甸", "尼泊爾", "巴基斯坦", "巴勒斯坦", "菲律賓",
-    "卡達", "新加坡", "斯里蘭卡", "敘利亞", "泰國", "阿拉伯聯合大公國", "越南", "葉門", "阿曼",
-    "沙烏地阿拉伯", "科威特", "巴林", "孟加拉", "不丹", "柬埔寨", "汶萊", "東帝汶",
-    # 歐洲
-    "阿爾巴尼亞", "安道爾", "亞美尼亞", "奧地利", "亞塞拜然", "白俄羅斯", "比利時", "波赫",
-    "保加利亞", "克羅埃西亞", "賽普勒斯", "捷克", "丹麥", "愛沙尼亞", "芬蘭", "法國", "喬治亞",
-    "德國", "希臘", "匈牙利", "冰島", "愛爾蘭", "義大利", "科索沃", "拉脫維亞", "列支敦斯登",
-    "立陶宛", "盧森堡", "北馬其頓", "馬爾他", "摩爾多瓦", "摩納哥", "蒙特內哥羅", "荷蘭", "挪威",
-    "波蘭", "葡萄牙", "羅馬尼亞", "俄羅斯", "聖馬利諾", "塞爾維亞", "斯洛伐克", "斯洛維尼亞",
-    "西班牙", "瑞典", "瑞士", "烏克蘭", "英國", "梵蒂岡",
-    # 美洲
-    "加拿大", "美國", "墨西哥", "貝里斯", "哥斯大黎加", "薩爾瓦多", "瓜地馬拉", "宏都拉斯",
-    "尼加拉瓜", "巴拿馬", "安地卡及巴布達", "巴哈馬", "巴貝多", "古巴", "多米尼克", "多明尼加",
-    "格瑞那達", "海地", "牙買加", "聖克里斯多福及尼維斯", "聖露西亞", "聖文森及格瑞那丁",
-    "千里達及托巴哥", "阿根廷", "玻利維亞", "巴西", "智利", "哥倫比亞", "厄瓜多", "蓋亞那",
-    "巴拉圭", "秘魯", "蘇利南", "烏拉圭", "委內瑞拉",
-    # 非洲
-    "阿爾及利亞", "安哥拉", "貝南", "波札那", "布吉納法索", "蒲隆地", "喀麥隆", "維德角",
-    "中非", "查德", "葛摩", "剛果民主共和國", "剛果共和國", "吉布地", "埃及", "赤道幾內亞",
-    "厄利垂亞", "史瓦帝尼", "衣索比亞", "加彭", "甘比亞", "迦納", "幾內亞", "幾內亞比索",
-    "象牙海岸", "肯亞", "賴索托", "賴比瑞亞", "利比亞", "馬達加斯加", "馬拉威", "馬利",
-    "茅利塔尼亞", "模里西斯", "摩洛哥", "莫三比克", "納米比亞", "尼日", "奈及利亞", "盧安達",
-    "聖多美普林西比", "塞內加爾", "塞席爾", "獅子山", "索馬利亞", "南非", "南蘇丹", "蘇丹",
-    "坦尚尼亞", "多哥", "突尼西亞", "烏干達", "尚比亞", "辛巴威",
-    # 大洋洲
-    "澳洲", "斐濟", "吉里巴斯", "諾魯", "紐西蘭", "紐埃", "帛琉", "巴布亞紐幾內亞", "薩摩亞",
-    "索羅門群島", "東加", "吐瓦魯", "萬那杜", "密克羅尼西亞聯邦", "馬紹爾群島",
+CONTINENT_COUNTRIES = (  # 全世界國家(含常見旅遊目的地)，依大洲分組；「一鍵匯入全世界國家」跟「城市管理」的大洲篩選都共用這份清單
+    ("亞洲", (
+        "台灣", "中國", "香港", "澳門", "日本", "韓國", "南韓", "北韓", "蒙古國", "印度", "印度尼西亞",
+        "伊朗", "伊拉克", "以色列", "約旦", "哈薩克", "吉爾吉斯", "塔吉克", "土庫曼", "烏茲別克",
+        "寮國", "黎巴嫩", "馬來西亞", "馬爾地夫", "緬甸", "尼泊爾", "巴基斯坦", "巴勒斯坦", "菲律賓",
+        "卡達", "新加坡", "斯里蘭卡", "敘利亞", "泰國", "阿拉伯聯合大公國", "越南", "葉門", "阿曼",
+        "沙烏地阿拉伯", "科威特", "巴林", "孟加拉", "不丹", "柬埔寨", "汶萊", "東帝汶",
+    )),
+    ("歐洲", (
+        "阿爾巴尼亞", "安道爾", "亞美尼亞", "奧地利", "亞塞拜然", "白俄羅斯", "比利時", "波赫",
+        "保加利亞", "克羅埃西亞", "賽普勒斯", "捷克", "丹麥", "愛沙尼亞", "芬蘭", "法國", "喬治亞",
+        "德國", "希臘", "匈牙利", "冰島", "愛爾蘭", "義大利", "科索沃", "拉脫維亞", "列支敦斯登",
+        "立陶宛", "盧森堡", "北馬其頓", "馬爾他", "摩爾多瓦", "摩納哥", "蒙特內哥羅", "荷蘭", "挪威",
+        "波蘭", "葡萄牙", "羅馬尼亞", "俄羅斯", "聖馬利諾", "塞爾維亞", "斯洛伐克", "斯洛維尼亞",
+        "西班牙", "瑞典", "瑞士", "烏克蘭", "英國", "梵蒂岡",
+    )),
+    ("美洲", (
+        "加拿大", "美國", "墨西哥", "貝里斯", "哥斯大黎加", "薩爾瓦多", "瓜地馬拉", "宏都拉斯",
+        "尼加拉瓜", "巴拿馬", "安地卡及巴布達", "巴哈馬", "巴貝多", "古巴", "多米尼克", "多明尼加",
+        "格瑞那達", "海地", "牙買加", "聖克里斯多福及尼維斯", "聖露西亞", "聖文森及格瑞那丁",
+        "千里達及托巴哥", "阿根廷", "玻利維亞", "巴西", "智利", "哥倫比亞", "厄瓜多", "蓋亞那",
+        "巴拉圭", "秘魯", "蘇利南", "烏拉圭", "委內瑞拉",
+    )),
+    ("非洲", (
+        "阿爾及利亞", "安哥拉", "貝南", "波札那", "布吉納法索", "蒲隆地", "喀麥隆", "維德角",
+        "中非", "查德", "葛摩", "剛果民主共和國", "剛果共和國", "吉布地", "埃及", "赤道幾內亞",
+        "厄利垂亞", "史瓦帝尼", "衣索比亞", "加彭", "甘比亞", "迦納", "幾內亞", "幾內亞比索",
+        "象牙海岸", "肯亞", "賴索托", "賴比瑞亞", "利比亞", "馬達加斯加", "馬拉威", "馬利",
+        "茅利塔尼亞", "模里西斯", "摩洛哥", "莫三比克", "納米比亞", "尼日", "奈及利亞", "盧安達",
+        "聖多美普林西比", "塞內加爾", "塞席爾", "獅子山", "索馬利亞", "南非", "南蘇丹", "蘇丹",
+        "坦尚尼亞", "多哥", "突尼西亞", "烏干達", "尚比亞", "辛巴威",
+    )),
+    ("大洋洲", (
+        "澳洲", "斐濟", "吉里巴斯", "諾魯", "紐西蘭", "紐埃", "帛琉", "巴布亞紐幾內亞", "薩摩亞",
+        "索羅門群島", "東加", "吐瓦魯", "萬那杜", "密克羅尼西亞聯邦", "馬紹爾群島",
+    )),
 )
+WORLD_CONTINENTS = [continent for continent, _names in CONTINENT_COUNTRIES] + ["其他地區"]  # 大洲篩選按鈕的顯示順序，清單裡沒分類到的國家歸在「其他地區」
+WORLD_COUNTRIES = tuple(name for _continent, names in CONTINENT_COUNTRIES for name in names)  # 攤平成原本的清單，給「一鍵匯入全世界國家」用
+COUNTRY_CONTINENT = {name: continent for continent, names in CONTINENT_COUNTRIES for name in names}  # 國家名稱 -> 大洲，給城市管理頁的大洲篩選用
 
 
 @locations_bp.route("/")  # 設定國家與城市管理頁路由
@@ -103,7 +111,7 @@ def manage_locations():  # 定義國家與城市管理頁函式
 
     if connection is None:  # 如果連線失敗
         flash("資料庫連線失敗", "error")  # 顯示錯誤提示
-        return render_template("content_admin/locations.html", countries=[], cities=[], location_groups=[], deleted_countries=[], deleted_cities=[])  # 回傳空清單頁面
+        return render_template("content_admin/locations.html", countries=[], cities=[], location_groups=[], world_continents=WORLD_CONTINENTS, deleted_countries=[], deleted_cities=[])  # 回傳空清單頁面
 
     cursor = connection.cursor(dictionary=True)  # 建立字典格式游標
 
@@ -148,13 +156,15 @@ def manage_locations():  # 定義國家與城市管理頁函式
                 regions.append({"name": city["region"], "cities": []})  # 開一個新的地區分組
                 current_region = city["region"]  # 更新目前分組的地區標記
             regions[-1]["cities"].append(city)  # 把這個城市加進目前分組
-        location_groups.append({"country": country, "regions": regions})  # 加入這個國家的完整分組結果
+        continent = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")  # 查這個國家屬於哪個大洲，查不到的歸類到「其他地區」
+        location_groups.append({"country": country, "regions": regions, "continent": continent})  # 加入這個國家的完整分組結果
 
     return render_template(  # 渲染國家與城市管理頁面
         "content_admin/locations.html",
         countries=countries,  # 國家清單
         cities=cities,  # 城市清單
         location_groups=location_groups,  # 依國家、地區分組好的城市清單(給城市區塊顯示用)
+        world_continents=WORLD_CONTINENTS,  # 大洲篩選按鈕的顯示順序
         deleted_countries=deleted_countries,  # 回收桶裡的國家清單
         deleted_cities=deleted_cities,  # 回收桶裡的城市清單
     )
@@ -301,6 +311,53 @@ def import_world_countries():  # 定義一鍵匯入全世界國家函式：新�
     return redirect(url_for("locations.manage_locations"))  # 導回國家與城市管理頁
 
 
+def _import_cities_for_country(cursor, country_id):
+    """幫一個國家匯入城市清單(內建清單優先，沒有的話即時查詢維基百科)，給單一國家、批次匯入共用。
+    回傳 (country_name 或 None, 這次新增的城市數, 附加說明文字)；country_name 是 None 代表找不到這個國家。"""
+    cursor.execute("SELECT name FROM countries WHERE country_id = %s", (country_id,))  # 查出這個國家的名稱，才能對照預設清單
+    country = cursor.fetchone()  # 取得查詢結果
+
+    if not country:  # 如果找不到這個國家
+        return None, 0, "找不到這個國家"
+
+    country_name = country["name"]  # 取出國家名稱，方便後面重複使用
+    source_note = ""  # 預設不附加來源說明(內建清單不需要特別註明)
+    preset_items = None  # 預設還沒有取得任何清單，每一筆是 (城市名稱, 地區或 None) 的 tuple
+
+    if country_name in PRESET_CITIES:  # 如果這個國家有內建、已經查證過的城市清單
+        preset_items = [  # 直接使用內建清單(正規化異體字，地區維持原樣)
+            (normalize_place_name(name), region) for name, region in PRESET_CITIES[country_name]
+        ]
+    else:  # 如果沒有內建清單，改即時向 Wikidata 查詢
+        try:  # 嘗試查詢
+            raw_names = wikidata_places.get_admin_divisions(country_name)  # 即時查詢這個國家的第一級行政區中文名稱
+        except wikidata_places.WikidataError as error:  # 如果查詢過程發生錯誤(連線失敗、服務異常等)
+            return country_name, 0, f"查詢失敗：{error}"
+
+        if raw_names:  # 如果有查到行政區名稱
+            preset_items = [(normalize_place_name(name), None) for name in raw_names]  # 正規化異體字(Wikidata 查詢結果沒有地區分類)
+            source_note = "（來源：維基百科，建議確認名稱正確性）"  # 附加來源說明，提醒可能需要人工確認
+        else:  # 如果查無資料(國家對不到、或沒有中文名稱資料)
+            return country_name, 0, "維基百科查無行政區資料"
+
+    if not preset_items:  # 理論上不會發生，保險起見還是擋一下
+        return country_name, 0, "查無可用的城市清單"
+
+    cursor.execute("SELECT name FROM cities WHERE country_id = %s", (country_id,))  # 查出這個國家目前已有的城市名稱
+    existing_names = {normalize_place_name(row["name"]) for row in cursor.fetchall()}  # 整理成集合，方便比對避免重複
+
+    new_items = [(name, region) for name, region in preset_items if name not in existing_names]  # 篩選出還沒有的城市
+
+    for name, region in new_items:  # 逐一新增缺少的城市(附帶地區分類)
+        cursor.execute("INSERT INTO cities(country_id, name, region) VALUES (%s, %s, %s)", (country_id, name, region))
+
+    log_action(  # 把這次一鍵匯入寫入操作紀錄
+        cursor, "import_preset_cities", "country", country_id,
+        f"一鍵匯入 {country_name} 城市 {len(new_items)} 筆"
+    )
+    return country_name, len(new_items), source_note
+
+
 @locations_bp.route("/countries/<int:country_id>/import-cities", methods=["POST"])  # 設定一鍵匯入該國家所有城市的路由，網址帶入國家 ID
 @login_required("content_admin")  # 限制只有內容管理員登入後才能存取
 def import_preset_cities(country_id):  # 定義一鍵匯入城市函式
@@ -313,52 +370,18 @@ def import_preset_cities(country_id):  # 定義一鍵匯入城市函式
     cursor = connection.cursor(dictionary=True)  # 建立字典格式游標
 
     try:  # 開始執行匯入
-        cursor.execute("SELECT name FROM countries WHERE country_id = %s", (country_id,))  # 查出這個國家的名稱，才能對照預設清單
-        country = cursor.fetchone()  # 取得查詢結果
+        country_name, added, note = _import_cities_for_country(cursor, country_id)  # 呼叫共用函式實際執行匯入
 
-        if not country:  # 如果找不到這個國家
-            flash("找不到這個國家", "error")  # 顯示錯誤提示
+        if country_name is None:  # 如果找不到這個國家
+            flash(note, "error")  # 顯示錯誤提示(note 這時候就是錯誤訊息)
         else:
-            country_name = country["name"]  # 取出國家名稱，方便後面重複使用
-            source_note = ""  # 預設不附加來源說明(內建清單不需要特別註明)
-            preset_items = None  # 預設還沒有取得任何清單，每一筆是 (城市名稱, 地區或 None) 的 tuple
-
-            if country_name in PRESET_CITIES:  # 如果這個國家有內建、已經查證過的城市清單
-                preset_items = [  # 直接使用內建清單(正規化異體字，地區維持原樣)
-                    (normalize_place_name(name), region) for name, region in PRESET_CITIES[country_name]
-                ]
-            else:  # 如果沒有內建清單，改即時向 Wikidata 查詢
-                try:  # 嘗試查詢
-                    raw_names = wikidata_places.get_admin_divisions(country_name)  # 即時查詢這個國家的第一級行政區中文名稱
-                except wikidata_places.WikidataError as error:  # 如果查詢過程發生錯誤(連線失敗、服務異常等)
-                    flash(f"查詢「{country_name}」的城市清單失敗，請稍後再試或手動新增：{error}", "error")  # 顯示錯誤提示
-                    raw_names = []  # 視為查無資料，往下不會執行匯入
-
-                if raw_names:  # 如果有查到行政區名稱
-                    preset_items = [(normalize_place_name(name), None) for name in raw_names]  # 正規化異體字(Wikidata 查詢結果沒有地區分類)
-                    source_note = "（來源：維基百科，建議確認名稱正確性）"  # 附加來源說明，提醒可能需要人工確認
-                else:  # 如果查無資料(國家對不到、或沒有中文名稱資料)
-                    flash(f"在維基百科查不到「{country_name}」的行政區資料，請手動新增城市", "error")  # 顯示錯誤提示
-
-            if preset_items:  # 如果最後有取得可用的城市清單(不論是內建還是 Wikidata 查詢到的)
-                cursor.execute("SELECT name FROM cities WHERE country_id = %s", (country_id,))  # 查出這個國家目前已有的城市名稱
-                existing_names = {normalize_place_name(row["name"]) for row in cursor.fetchall()}  # 整理成集合，方便比對避免重複
-
-                new_items = [(name, region) for name, region in preset_items if name not in existing_names]  # 篩選出還沒有的城市
-
-                for name, region in new_items:  # 逐一新增缺少的城市(附帶地區分類)
-                    cursor.execute("INSERT INTO cities(country_id, name, region) VALUES (%s, %s, %s)", (country_id, name, region))
-
-                log_action(  # 把這次一鍵匯入寫入操作紀錄
-                    cursor, "import_preset_cities", "country", country_id,
-                    f"一鍵匯入 {country_name} 城市 {len(new_items)} 筆"
-                )
-                connection.commit()  # 提交交易(城市資料與操作紀錄一起寫入)
-
-                if new_items:  # 如果有新增到城市
-                    flash(f"已匯入 {len(new_items)} 個城市{source_note}", "success")  # 顯示成功訊息
-                else:  # 如果全部城市原本就都已經有了
-                    flash("這個國家的城市清單已經是最新的，沒有新增任何城市", "success")  # 顯示提示訊息
+            connection.commit()  # 提交交易(城市資料與操作紀錄一起寫入)
+            if added:  # 如果有新增到城市
+                flash(f"已匯入 {added} 個城市{note}", "success")  # 顯示成功訊息
+            elif "失敗" in note or "查無" in note:  # 查詢過程本身就失敗或查無資料
+                flash(f"「{country_name}」{note}，請手動新增城市", "error")  # 顯示錯誤提示
+            else:  # 查得到清單，但城市都已經存在
+                flash("這個國家的城市清單已經是最新的，沒有新增任何城市", "success")  # 顯示提示訊息
     except Exception as error:  # 如果匯入過程發生例外
         connection.rollback()  # 回復交易
         print("一鍵匯入城市失敗：", error)  # 在伺服器端印出錯誤內容
@@ -366,6 +389,63 @@ def import_preset_cities(country_id):  # 定義一鍵匯入城市函式
     finally:  # 不論成功或失敗都要執行
         cursor.close()  # 關閉游標
         connection.close()  # 關閉資料庫連線
+
+    return redirect(url_for("locations.manage_locations"))  # 導回國家與城市管理頁
+
+
+BULK_IMPORT_LIMIT = 15  # 一次最多處理幾個國家：沒有內建清單的國家要即時查維基百科，選太多筆一次處理容易逾時
+
+
+@locations_bp.route("/countries/bulk-import-cities", methods=["POST"])  # 設定批次匯入多個國家城市的路由
+@login_required("content_admin")  # 限制只有內容管理員登入後才能存取
+def bulk_import_preset_cities():  # 定義批次匯入城市函式：勾選多個國家，一次全部匯入
+    country_ids = [int(raw_id) for raw_id in request.form.getlist("country_ids") if raw_id.isdigit()]  # 取得勾選的國家 ID 清單
+
+    if not country_ids:  # 如果沒有勾選任何國家
+        flash("請先勾選要匯入城市的國家", "error")  # 顯示錯誤提示
+        return redirect(url_for("locations.manage_locations"))  # 導回國家與城市管理頁
+
+    skipped_count = max(0, len(country_ids) - BULK_IMPORT_LIMIT)  # 超過上限的部分這次不處理，記下數量提醒使用者
+    country_ids = country_ids[:BULK_IMPORT_LIMIT]  # 這次只處理前面 BULK_IMPORT_LIMIT 筆
+
+    connection = get_db_connection()  # 建立資料庫連線
+
+    if connection is None:  # 如果連線失敗
+        flash("資料庫連線失敗", "error")  # 顯示錯誤提示
+        return redirect(url_for("locations.manage_locations"))  # 導回國家與城市管理頁
+
+    cursor = connection.cursor(dictionary=True)  # 建立字典格式游標
+    total_added = 0  # 這次總共新增的城市數
+    ok_names = []  # 成功處理(不論有沒有新增到城市)的國家名稱
+    failed_names = []  # 查詢失敗或查無資料的國家名稱(附原因)
+
+    for country_id in country_ids:  # 逐一處理每個勾選的國家，每個國家獨立 commit，單一國家失敗不影響其他國家
+        try:
+            country_name, added, note = _import_cities_for_country(cursor, country_id)
+            if country_name is None:
+                failed_names.append(f"（ID {country_id}）{note}")
+                connection.rollback()
+                continue
+            connection.commit()
+            total_added += added
+            if added or not ("失敗" in note or "查無" in note):
+                ok_names.append(country_name)
+            else:
+                failed_names.append(f"{country_name}（{note}）")
+        except Exception as error:  # 單一國家處理失敗不中斷整批
+            connection.rollback()
+            print(f"批次匯入城市失敗(country_id={country_id})：", error)
+            failed_names.append(f"（ID {country_id}）處理時發生錯誤")
+
+    cursor.close()  # 關閉游標
+    connection.close()  # 關閉資料庫連線
+
+    message = f"已處理 {len(ok_names)} 個國家，共新增 {total_added} 個城市"  # 組成結果訊息
+    if failed_names:
+        message += f"；{len(failed_names)} 個國家沒有成功：{'、'.join(failed_names[:5])}" + ("…" if len(failed_names) > 5 else "")
+    if skipped_count:
+        message += f"（一次最多處理 {BULK_IMPORT_LIMIT} 個國家，還有 {skipped_count} 個沒選到，請再匯入一次）"
+    flash(message, "success" if ok_names else "error")
 
     return redirect(url_for("locations.manage_locations"))  # 導回國家與城市管理頁
 

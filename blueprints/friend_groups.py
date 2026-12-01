@@ -7,10 +7,11 @@ import secrets
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 
 from auth import login_required
+from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
 from blueprints.member import ISSUE_PREFIX, ISSUE_REASONS, _city_matches_country
 from db import get_db_connection
 from notification_preferences import send_notification
-from utils import format_hm, get_cities, get_countries
+from utils import format_hm, get_cities, get_countries, normalize_place_name
 from group_ai_planner import generate_plan, normalize_plan
 import trip_request
 from chat_moderation import blocked_term
@@ -143,6 +144,28 @@ def _event_registration_deadline(event):
 def _event_registration_open(event, now=None):
     now = now or datetime.now(TAIPEI_TIMEZONE).replace(tzinfo=None)
     return event.get("status") == "open" and now < _event_registration_deadline(event)
+
+
+def _official_event_finished(event, now=None):
+    """活動結束時間；未填結束時間時，以活動日結束為準。"""
+    now = now or _taipei_now()
+    event_day = event["event_date"]
+    if isinstance(event_day, str):
+        event_day = date.fromisoformat(event_day)
+    end = event.get("end_time")
+    if isinstance(end, timedelta):
+        end = (datetime.min + end).time()
+    elif isinstance(end, str):
+        end = time.fromisoformat(end)
+    return now >= (datetime.combine(event_day, end) if end else datetime.combine(event_day + timedelta(days=1), time.min))
+
+
+def _official_event_current(event):
+    """仍可報名，或會員已報名且截止時間尚未到的活動。"""
+    return (event["registration_open"] and not event.get("event_ended")
+            and event.get("my_status") != "attended"
+            and (event.get("my_status") == "registered" or not event.get("capacity")
+                 or event["registered_count"] < event["capacity"]))
 
 
 def _group_attendance_availability(group, now=None):
@@ -431,6 +454,8 @@ def index():
         unlocked = False
         profile = None
         events = []
+        current_events = []
+        previous_events = []
         my_groups = []
         browse_groups = []
         joined_groups = []
@@ -535,11 +560,14 @@ def index():
                 ORDER BY e.event_date ASC
             """, (user_id,))
             events = cursor.fetchall()
+            now = _taipei_now()
             for event in events:
-                event["registration_open"] = _event_registration_open(event)
+                event["registration_open"] = _event_registration_open(event, now)
                 event["registration_deadline_display"] = _event_registration_deadline(event).strftime("%Y/%m/%d %H:%M")
-            # 保留原本的活動日期順序，但讓仍可報名的活動排在已截止活動前面。
-            events.sort(key=lambda event: not event["registration_open"])
+                event["event_ended"] = _official_event_finished(event, now)
+                (current_events if _official_event_current(event) else previous_events).append(event)
+            # 可報名的活動依日期由近到遠；收起的活動先顯示最近結束的。
+            previous_events.reverse()
 
             if events:
                 event_ids = [e["event_id"] for e in events]
@@ -578,7 +606,8 @@ def index():
         friend_group_on=friend_group_on, line_bound=line_bound,
         application=application, unlocked=unlocked, checked_in_today=checked_in_today,
         profile=profile, tier=tier,
-        events=events, my_groups=my_groups, onboarding_done=onboarding_done,
+        events=events, current_events=current_events, previous_events=previous_events,
+        my_groups=my_groups, onboarding_done=onboarding_done,
         browse_groups=browse_groups, joined_groups=joined_groups,
         my_member_groups=my_member_groups, filters=filters, today=_taipei_now().date(),
     )
@@ -2480,6 +2509,8 @@ def ai_plan():
     try:
         countries = get_countries(cursor)
         cities = get_cities(cursor)
+        for country in countries:
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         popular_city_ids = _popular_city_ids(cursor)
         if request.method == "GET" and request.args.get("q", "").strip():
             # 從首頁「讓 AI 幫你排行程」帶過來的需求（?q=）：從文字推測目的地、日期、人數、預算並填好；
@@ -2576,6 +2607,7 @@ def ai_plan():
             if draft:
                 draft["plan"] = json.loads(draft["draft_json"])
         return render_template("member/friend_groups/ai_plan.html", countries=countries, cities=cities,
+                               world_continents=WORLD_CONTINENTS,
                                draft=draft, ai_ready=bool(GEMINI_API_KEY or ANTHROPIC_API_KEY), form_values=form_values,
                                form_error=None, auto_submit=auto_submit)
     except ValueError as error:
@@ -2588,6 +2620,7 @@ def ai_plan():
         cursor.close(); connection.close()
     if request.method == "POST":
         return render_template("member/friend_groups/ai_plan.html", countries=countries, cities=cities,
+                               world_continents=WORLD_CONTINENTS,
                                draft=None, ai_ready=bool(GEMINI_API_KEY or ANTHROPIC_API_KEY), form_values=form_values,
                                form_error=message), 400
     flash(message, "error")

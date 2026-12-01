@@ -149,16 +149,16 @@
         </a>
     </div>
 
-    <div class="panel">
-        <div class="panel-title"><div><p class="eyebrow">EVENTS</p><h2>官方活動</h2></div></div>
-        {% if not unlocked and not checked_in_today %}<p class="form-hint">先報名並出席一場官方活動；活動日期結束後，才能加入或發起會員揪團。</p>{% endif %}
-        {% if events %}
-        <div class="official-events-list">
-            {% for event in events %}
+    {% macro official_event_card(event) %}
             <article class="official-event-card">
                 <div class="official-event-heading">
                     <h3><a href="{{ url_for('friend_groups.event_detail', event_id=event.event_id) }}">{{ event.title }}</a></h3>
+                    <div class="official-event-tags">
                     {% if event.my_status in ('registered','attended') %}<span class="status-tag">{{ '已報到' if event.my_status == 'attended' else '已報名' }}</span>{% endif %}
+                    {% if event.event_ended %}<span class="status-tag">活動已結束</span>
+                    {% elif not event.registration_open %}<span class="status-tag">報名已截止</span>
+                    {% elif event.my_status != 'registered' and event.capacity and event.registered_count >= event.capacity %}<span class="status-tag">名額已滿</span>{% endif %}
+                    </div>
                 </div>
                 <div class="official-event-meta">
                     <span>📅 {{ event.event_date }}{% if event.start_time %} {{ event.start_time|hm }}{% endif %}</span>
@@ -173,15 +173,27 @@
                     <form method="post" action="{{ url_for('friend_groups.cancel_event', event_id=event.event_id) }}"><button class="member-btn outline" type="submit">取消報名</button></form>
                     {% elif event.my_status != 'attended' and event.registration_open and (not event.capacity or event.registered_count < event.capacity) %}
                     <form method="post" action="{{ url_for('friend_groups.register_event', event_id=event.event_id) }}"><button class="member-btn primary" type="submit">報名參加</button></form>
-                    {% elif event.my_status != 'attended' %}
-                    <span class="status-tag">{{ '報名已截止' if not event.registration_open else '名額已滿' }}</span>
                     {% endif %}
                 </div>
             </article>
-            {% endfor %}
+    {% endmacro %}
+    <div class="panel">
+        <div class="panel-title"><div><p class="eyebrow">EVENTS</p><h2>官方活動</h2></div></div>
+        {% if not unlocked and not checked_in_today %}<p class="form-hint">先報名並出席一場官方活動；活動日期結束後，才能加入或發起會員揪團。</p>{% endif %}
+        {% if current_events %}
+        <div class="official-events-list">
+            {% for event in current_events %}{{ official_event_card(event) }}{% endfor %}
         </div>
         {% else %}
-        <p class="muted">目前還沒有開放報名的官方活動，請稍後再回來看看。</p>
+        <p class="muted">目前沒有可報名的官方活動，請稍後再回來看看。</p>
+        {% endif %}
+        {% if previous_events %}
+        <details class="official-events-archive" id="past-official-events">
+            <summary>查看更多已截止、已報到或已結束的官方活動 <span>{{ previous_events|length }} 場</span></summary>
+            <div class="official-events-list">
+                {% for event in previous_events %}{{ official_event_card(event) }}{% endfor %}
+            </div>
+        </details>
         {% endif %}
     </div>
 

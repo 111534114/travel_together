@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
@@ -225,6 +226,25 @@ class GroupFeatureTests(unittest.TestCase):
         self.assertIn('disabled aria-describedby="aiPlanStatus"', html)
         self.assertIn('name="country_name"', html)
         self.assertIn('id="aiCountrySuggestions"', html)
+
+    def test_ai_plan_region_picker_uses_existing_destination_fields(self):
+        connection = MagicMock()
+        with app.test_request_context("/member/friend-groups/ai-plan"):
+            session.update(user_id=2, role="member")
+            with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
+                 patch("blueprints.friend_groups._has_line_bound", return_value=True), \
+                 patch("blueprints.friend_groups.get_countries", return_value=[{"country_id": 1, "name": "日本"}]), \
+                 patch("blueprints.friend_groups.get_cities", return_value=[{"city_id": 2, "country_id": 1,
+                                                                             "name": "東京都", "region": "關東"}]):
+                page = ai_plan()
+        picker_data = re.search(r'<script type="application/json" id="aiRegionData">(.*?)</script>', page)
+        self.assertIsNotNone(picker_data)
+        region = json.loads(picker_data.group(1))
+        self.assertEqual(region["countries"][0]["continent"], "亞洲")
+        self.assertEqual(region["cities"][0]["region"], "關東")
+        self.assertIn('id="aiRegionTrigger"', page)
+        self.assertIn('name="country_name"', page)
+        self.assertIn('name="city_id"', page)
 
     def test_ai_plan_checks_draft_table_before_calling_external_ai(self):
         cursor = MagicMock()

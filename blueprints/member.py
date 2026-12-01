@@ -477,6 +477,22 @@ def _parse_trip(form):
     return values, errors
 
 
+def _plan_itinerary_date_shift(items, old_start, new_start, new_end):
+    """依旅程開始日平移每日行程；回傳移動明細與超出新期間的項目。"""
+    day_offset = (new_start - old_start).days
+    shifted = []
+    outside = []
+    for item in items:
+        item_date = item["itinerary_date"]
+        if isinstance(item_date, str):
+            item_date = date.fromisoformat(item_date)
+        target_date = item_date + timedelta(days=day_offset)
+        shifted.append((item["itinerary_id"], target_date))
+        if not new_start <= target_date <= new_end:
+            outside.append({"title": item["title"], "date": target_date})
+    return day_offset, shifted, outside
+
+
 @member_bp.route("/")
 @login_required("member")
 def dashboard():
@@ -2925,28 +2941,66 @@ def edit_trip(trip_id):
             flash("只有行程建立者可以修改整份行程。", "error"); return redirect(url_for("member.dashboard"))
         countries = get_countries(cursor)
         cities = get_cities(cursor)
+        cursor.execute(
+            "SELECT itinerary_id, itinerary_date, title FROM itineraries WHERE trip_id=%s ORDER BY itinerary_date, itinerary_id"
+            + (" FOR UPDATE" if request.method == "POST" else ""),
+            (trip_id,),
+        )
+        itinerary_items = cursor.fetchall()
+        date_context = {
+            "original_start_date": trip["start_date"].isoformat(),
+            "original_end_date": trip["end_date"].isoformat(),
+            "itinerary_preview": [
+                {"date": str(item["itinerary_date"]), "title": item["title"]} for item in itinerary_items
+            ],
+        }
         if request.method == "POST":
             form, errors = _parse_trip(request.form)
             if not errors and not _city_matches_country(cursor, form["country_id"], form["city_id"]):
                 errors.append("所選城市不屬於該國家，請重新選擇。")
+            day_offset, shifted_items = 0, []
+            if not errors:
+                new_start = date.fromisoformat(form["start_date"])
+                new_end = date.fromisoformat(form["end_date"])
+                day_offset, shifted_items, outside = _plan_itinerary_date_shift(
+                    itinerary_items, trip["start_date"], new_start, new_end,
+                )
+                if (new_start != trip["start_date"] or new_end != trip["end_date"]) and outside:
+                    examples = "、".join(f"{item['title']}（{item['date']}）" for item in outside[:3])
+                    remainder = f"等 {len(outside)} 項" if len(outside) > 3 else ""
+                    errors.append(f"新的旅程日期內放不下 {len(outside)} 個每日行程項目：{examples}{remainder}。請先調整這些項目的日期，再縮短旅程。")
             cover_image_path = trip["cover_image_path"]
+            uploaded_path = None
             image_file = request.files.get("cover_image")
             if not errors and image_file and image_file.filename:
                 try:
                     uploaded_path = save_uploaded_image(image_file, "trips")
-                    delete_uploaded_image(trip["cover_image_path"])
                     cover_image_path = uploaded_path
                 except ValueError as error:
                     errors.append(str(error))
             elif not errors and request.form.get("remove_cover") == "1":
-                delete_uploaded_image(trip["cover_image_path"])
                 cover_image_path = None
             if errors:
                 for error in errors: flash(error, "error")
-                form["trip_id"] = trip_id; return render_template("member/trip_form.html", trip=form, mode="edit", countries=countries, cities=cities)
-            cursor.execute("""UPDATE trips SET trip_name=%s,cover_image_path=%s,country_id=%s,city_id=%s,start_date=%s,end_date=%s,people_count=%s,total_budget=%s,currency=%s,introduction=%s,visibility=%s,allow_copy=%s WHERE trip_id=%s""", (form["trip_name"],cover_image_path,form["country_id"],form["city_id"],form["start_date"],form["end_date"],form["people_count"],form["total_budget"],form["currency"],form["introduction"] or None,form["visibility"],form["allow_copy"],trip_id))
-            connection.commit(); flash("行程資料已更新。", "success"); return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")  # 改完資料回來看行程，不要被帶去填偏好
-        return render_template("member/trip_form.html", trip=trip, mode="edit", countries=countries, cities=cities)
+                form["trip_id"] = trip_id; return render_template("member/trip_form.html", trip=form, mode="edit", countries=countries, cities=cities, **date_context)
+            try:
+                cursor.execute("""UPDATE trips SET trip_name=%s,cover_image_path=%s,country_id=%s,city_id=%s,start_date=%s,end_date=%s,people_count=%s,total_budget=%s,currency=%s,introduction=%s,visibility=%s,allow_copy=%s WHERE trip_id=%s""", (form["trip_name"],cover_image_path,form["country_id"],form["city_id"],form["start_date"],form["end_date"],form["people_count"],form["total_budget"],form["currency"],form["introduction"] or None,form["visibility"],form["allow_copy"],trip_id))
+                if day_offset and shifted_items:
+                    cursor.executemany(
+                        "UPDATE itineraries SET itinerary_date=%s WHERE itinerary_id=%s AND trip_id=%s",
+                        [(item_date, item_id, trip_id) for item_id, item_date in shifted_items],
+                    )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                if uploaded_path:
+                    delete_uploaded_image(uploaded_path)
+                raise
+            if cover_image_path != trip["cover_image_path"]:
+                delete_uploaded_image(trip["cover_image_path"])
+            flash(f"行程資料已更新，{len(shifted_items)} 個每日行程項目已依新日期平移。" if day_offset and shifted_items else "行程資料已更新。", "success")
+            return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")  # 改完資料回來看行程，不要被帶去填偏好
+        return render_template("member/trip_form.html", trip=trip, mode="edit", countries=countries, cities=cities, **date_context)
     finally:
         cursor.close(); connection.close()
 

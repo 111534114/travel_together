@@ -232,4 +232,72 @@
         }
     })();
 </script>
+{% if mode == 'edit' %}
+<script>
+    (function previewTripDateChange() {
+        var original = {{ {"start": original_start_date, "end": original_end_date, "items": itinerary_preview} | tojson }};
+        var form = document.querySelector('.trip-form');
+        var startInput = document.getElementById('startDateInput');
+        var endInput = document.getElementById('endDateInput');
+        if (!form || !startInput || !endInput) return;
+        var preview = document.createElement('p');
+        preview.className = 'span-2 trip-date-preview';
+        preview.id = 'tripDatePreview';
+        preview.setAttribute('role', 'status');
+        preview.setAttribute('aria-live', 'polite');
+        preview.hidden = true;
+        endInput.closest('label').after(preview);
+
+        function dateValue(value) { return Date.parse(value + 'T00:00:00Z'); }
+        function isoDate(value) { return new Date(value).toISOString().slice(0, 10); }
+        function planChange() {
+            if (!startInput.value || !endInput.value || endInput.value < startInput.value) return null;
+            var changed = startInput.value !== original.start || endInput.value !== original.end;
+            var offset = (dateValue(startInput.value) - dateValue(original.start)) / 86400000;
+            var outside = original.items.map(function (item) {
+                return { title: item.title, date: isoDate(dateValue(item.date) + offset * 86400000) };
+            }).filter(function (item) { return item.date < startInput.value || item.date > endInput.value; });
+            return { changed: changed, offset: offset, outside: outside };
+        }
+        function updatePreview() {
+            var plan = planChange();
+            preview.hidden = !plan || !plan.changed;
+            if (!plan || !plan.changed) return plan;
+            preview.classList.toggle('is-error', !!plan.outside.length);
+            if (plan.outside.length) {
+                var names = plan.outside.slice(0, 3).map(function (item) {
+                    return item.title + '（' + item.date + '）';
+                }).join('、');
+                preview.textContent = '無法儲存：有 ' + plan.outside.length + ' 個每日行程項目會超出新的旅程日期：' + names +
+                    (plan.outside.length > 3 ? '等' : '') + '。請先回每日行程調整項目日期。';
+            } else if (plan.offset) {
+                preview.textContent = '開始日期' + (plan.offset > 0 ? '往後' : '往前') + '移動 ' +
+                    Math.abs(plan.offset) + ' 天；儲存時會同步平移 ' + original.items.length + ' 個每日行程項目。';
+            } else {
+                preview.textContent = '旅程的結束日期將變更；現有 ' + original.items.length + ' 個每日行程項目維持原日期。';
+            }
+            return plan;
+        }
+        startInput.addEventListener('change', updatePreview);
+        endInput.addEventListener('change', updatePreview);
+        form.addEventListener('submit', function (event) {
+            var plan = updatePreview();
+            if (!plan || !plan.changed) return;
+            if (plan.outside.length) {
+                event.preventDefault();
+                preview.scrollIntoView({ block: 'center' });
+                return;
+            }
+            var effect = plan.offset
+                ? '每日行程 ' + original.items.length + ' 個項目會' + (plan.offset > 0 ? '往後' : '往前') +
+                    '平移 ' + Math.abs(plan.offset) + ' 天。'
+                : '現有 ' + original.items.length + ' 個每日行程項目日期不變。';
+            if (!window.confirm('旅程日期將從 ' + original.start + '～' + original.end + ' 改為 ' +
+                startInput.value + '～' + endInput.value + '。\n' + effect +
+                '\n記帳、訂房與揪團日期請另外核對。\n確定儲存嗎？')) event.preventDefault();
+        });
+        updatePreview();
+    })();
+</script>
+{% endif %}
 {% endblock %}

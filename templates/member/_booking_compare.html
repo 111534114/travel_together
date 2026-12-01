@@ -71,7 +71,8 @@
             <div class="bc-options">
                 {% for o in r.options %}
                 <article class="bc-option kind-{{ o.kind }}">
-                    <h4>{{ o.label }}</h4>
+                    <h4>{{ o.label }}{% for extra in o.also or [] %}<span class="bc-also">＝ {{ extra }}</span>{% endfor %}</h4>
+                    {% if o.also %}<p class="bc-also-note">能比較的選項太少，{{ (o.also|length) + 1 }} 個方案都是這一個。</p>{% endif %}
                     {% if o.reason %}<p class="bc-reason">{{ o.reason }}</p>{% endif %}
                     <ul>
                         {% for line in o.lines %}

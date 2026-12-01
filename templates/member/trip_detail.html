@@ -75,10 +75,6 @@
 <div class="budget-estimate">
   <div class="budget-estimate-head">
     <div><h3>預估總花費</h3><p class="budget-estimate-total">NT$ {{ '{:,.0f}'.format(budget_estimate.total) }}<small>每人約 NT$ {{ '{:,.0f}'.format(budget_estimate.per_person) }}（{{ budget_estimate.people }} 人）</small></p></div>
-    <form method="get" action="{{ url_for('member.trip_detail', trip_id=trip.trip_id) }}#stay" class="stay-tier-form" aria-label="住宿價位">
-      <span>住宿價位</span>
-      {% for key, tier in lodging_tiers.items() %}<button type="submit" name="tier" value="{{ key }}" class="stay-tier{% if key == stay_tier %} active{% endif %}">{{ tier[0] }}</button>{% endfor %}
-    </form>
   </div>
   <div class="budget-estimate-lines">
     {% for line in budget_estimate.lines %}{% set pct = (line.amount / budget_estimate.total * 100) if budget_estimate.total else 0 %}
@@ -96,7 +92,7 @@
 {% for night in stay_plan %}
 <div class="stay-night">
   <div class="stay-night-head"><h3>{{ night.date.strftime('%m/%d') }}（週{{ ['一','二','三','四','五','六','日'][night.date.weekday()] }}）晚上</h3>
-    {% if night.anchor %}<span>以「{{ night.anchor }}」附近為中心</span>{% endif %}</div>
+    {% if night.anchor and night.anchor_is_stop %}<span>離當天最後一站「{{ night.anchor }}」最近的住宿</span>{% elif night.anchor %}<span>這天的行程還沒有可以定位的地點，先以整趟行程的中心找住宿</span>{% endif %}</div>
   {% if night.booked %}<p class="stay-booked">🏨 已安排：<b>{{ night.booked.accommodation_name or night.booked.title }}</b></p>{% endif %}
   {% if night.hotels %}
   <div class="stay-hotel-list">

@@ -2469,7 +2469,7 @@ def trip_detail(trip_id):
         ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories)
         actual = ledger_data["total"]  # 已花多少：換成行程幣別後加總(只算實際支出)
         transport_summary = _summarize_transport_time(itinerary)
-        stay_tier = request.args.get("tier") if request.args.get("tier") in smart_trip.LODGING_TIERS else "mid"
+        stay_tier = "mid"  # 沒有房價的晚上以中價位估算（住宿價位切換已拿掉）
         try:
             stay_plan, budget_estimate = _build_stay_plan(cursor, trip, _load_planning_items(cursor, trip_id), stay_tier)
         except Exception as error:  # 住宿與預算建議失敗不影響行程頁其他區塊
@@ -3535,6 +3535,16 @@ def smart_schedule_apply(trip_id):
 def _build_stay_plan(cursor, trip, items, tier):
     """住宿與預算建議：每一晚依當天最後一站推薦附近住宿，並依已排入的行程估算整趟預算。"""
     nights = max(0, (trip["end_date"] - trip["start_date"]).days)
+    # 沒有連到網站資料的項目（手動輸入、AI 加的），名稱和網站收錄的地點相同就借用座標，讓「當天最後一站」更常找得到
+    for item in items:
+        item["map_lat"], item["map_lng"] = item.get("lat"), item.get("lng")
+    try:
+        _match_map_coords(cursor, items, trip.get("city_id"), trip.get("city"))
+    except Exception as error:
+        print("住宿建議座標比對失敗：", error)
+    for item in items:
+        if item.get("lat") is None and item.get("map_lat") is not None:
+            item["lat"], item["lng"] = item["map_lat"], item["map_lng"]
     by_day = {}
     for item in items:
         by_day.setdefault(item["itinerary_date"], []).append(item)
@@ -3556,7 +3566,7 @@ def _build_stay_plan(cursor, trip, items, tier):
             priced = sorted(float(h["price_per_night"]) for h in hotels if h.get("price_per_night"))
             lodging_prices.append(priced[len(priced) // 2] if priced else None)
         plan.append({"date": day, "anchor": anchor["title"] if anchor else ("行程中心點" if center else None),
-                     "booked": booked, "hotels": hotels})
+                     "anchor_is_stop": bool(anchor), "booked": booked, "hotels": hotels})
     budget = smart_trip.estimate_budget(items, trip.get("people_count"), nights, lodging_prices, tier)
     return plan, budget
 

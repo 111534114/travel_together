@@ -254,6 +254,24 @@ class AddHotelNightsTests(unittest.TestCase):
         response, inserted, start = self.post({"kind": "cheapest"})
         self.assertEqual(inserted, [start, start + timedelta(days=2)])
 
+class MergeSameOptionsTests(unittest.TestCase):
+    """只查到一間飯店時，三個方案都選它：合併成一張卡片，不要出現三張一模一樣的。"""
+    def option(self, kind, label, title="喜客商旅", price=547200):
+        return {"kind": kind, "label": label, "lines": [{"type": "hotel", "title": title, "price": price}], "total": price}
+
+    def test_identical_options_are_merged(self):
+        merged = bc.merge_same_options([self.option("cheapest", "💰 最便宜"), self.option("balanced", "⚖️ 最划算"),
+                                                     self.option("comfort", "🛋️ 最舒適")])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["kind"], "cheapest")
+        self.assertEqual(merged[0]["also"], ["⚖️ 最划算", "🛋️ 最舒適"])
+
+    def test_different_options_stay_separate(self):
+        merged = bc.merge_same_options([self.option("cheapest", "💰 最便宜", "A", 100), self.option("balanced", "⚖️ 最划算", "B", 200),
+                                                     self.option("comfort", "🛋️ 最舒適", "A", 100)])
+        self.assertEqual([(m["lines"][0]["title"], m["also"]) for m in merged], [("A", ["🛋️ 最舒適"]), ("B", [])])
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5974,3 +5974,7 @@ body.itinerary-saving { cursor: progress; }
 .places-empty b { color: #23373A; font-size: 15px; }
 .places-empty p { margin: 0; color: #566B6E; font-size: 13px; line-height: 1.6; }
 .places-empty .member-btn { margin-top: 4px; }
+
+/* 比價：內容一樣的方案合併成一張卡片 */
+.bc-also { margin-left: 6px; color: #566B6E; font-size: 13px; font-weight: 700; }
+.bc-also-note { margin: 2px 0 6px; padding: 6px 10px; color: #8A4B00; background: #FFF6E6; border-radius: 8px; font-size: 12.5px; }

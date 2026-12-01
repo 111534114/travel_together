@@ -162,6 +162,7 @@ class LineLedgerTests(unittest.TestCase):
         with patch("line_ledger.get_db_connection", return_value=connection), \
              patch("line_ledger._trip", return_value=TRIP), \
              patch("line_ledger._members", return_value=MEMBERS), \
+             patch("line_ledger.ledger.default_date", return_value=date(2026, 12, 1)), \
              patch("line_ledger.currency_rates.convert", return_value=Decimal("63.00")):
             reply = line_ledger.handle_postback("U1", f"lineledger:{'d'*16}:confirm:3")
         self.assertIn("JPY 300", reply)

@@ -538,6 +538,8 @@ def index():
             for event in events:
                 event["registration_open"] = _event_registration_open(event)
                 event["registration_deadline_display"] = _event_registration_deadline(event).strftime("%Y/%m/%d %H:%M")
+            # 保留原本的活動日期順序，但讓仍可報名的活動排在已截止活動前面。
+            events.sort(key=lambda event: not event["registration_open"])
 
             if events:
                 event_ids = [e["event_id"] for e in events]

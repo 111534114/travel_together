@@ -1,0 +1,26 @@
+景點圖片路徑修復（2026-12-01）
+來源：travel_together-111534122-11-30.zip 的 static/images；檔案與目前 Git 追蹤版本逐一核對相同。
+
+79	防災科學教育館	uploads/attractions/4b5220dd27cb404d8980c38e7895d53d.jpg	→ images/防災科學教育館.jpg
+80	亞洲寵物博物館（預約制）	uploads/attractions/bfa31b28d1714396a75708a18fdbf83c.jpg	→ images/亞洲寵物博物館.jpg
+81	台北花市（臺北花卉批發市場）	uploads/attractions/0a22dbb76a624015b5cdee1e53614d08.jpg	→ images/台北花市.jpg
+83	金面山步道 清代採石場遺址	uploads/attractions/3f026353c6034651965e48e95c4953b3.jpg	→ images/金面山步道 清代採石場遺址.jpg
+102	四獸山市民森林碑	uploads/attractions/2fbf006ce88644629df92bee30fe5e5c.jpg	→ images/四獸山市民森林碑.jpg
+103	南港公園	uploads/attractions/373842cfbbf944edb3d651b39c409fc3.jpg	→ images/南港公園.jpg
+104	瓶蓋印象公園	uploads/attractions/ce4567139d8747d5b533e3068fb83dfd.jpg	→ images/瓶蓋印象公園.jpg
+106	山水綠生態公園	uploads/attractions/a1c188cbcc424c94b8330512f482ea1d.jpg	→ images/山水綠生態公園.jpg
+107	後山埤	uploads/attractions/e0dcb0919d3e40658341d0462e63ebe2.jpg	→ images/後山埤.jpg
+108	南興公園	uploads/attractions/6386506e7c544d788fff52d4170fa4c8.jpg	→ images/南興公園.jpg
+109	南港山親山步道	uploads/attractions/184601c34a6649e3a871424f7c9fc292.jpg	→ images/南港山親山步道.jpg
+110	中國信託文薈館 CTBC Museum	uploads/attractions/cc6bead14bf143baa8eac3e5488b62db.png	→ images/中國信託文薈館 CTBC Museum.png
+111	麗山橋口步道	uploads/attractions/7b835553211945e38e7c0a1b1520a759.jpg	→ images/麗山橋口步道.jpg
+112	三重世貿公園	uploads/attractions/6cf9e5b276ef4aeea50f9a189552e0fe.jpg	→ images/三重世貿公園.jpg
+113	南港山南峰	uploads/attractions/2be4724676b948d48a40dfd76ae763fb.jpg	→ images/南港山南峰.jpg
+114	馬蹄形觀景台	uploads/attractions/ca6afbe1caea4053a53a11a4cf334243.jpg	→ images/馬蹄形觀景台.jpg
+115	成美左岸河濱公園	uploads/attractions/f1e2f82a65bf49f7b390dde44166a131.jpg	→ images/成美左岸河濱公園.jpg
+116	黃蟬園	uploads/attractions/31896ec8bb414afd9a31e66874b3af34.jpg	→ images/黃蟬園.jpg
+117	玉成公園	uploads/attractions/2f0279ffd839497d9cfd667dee789ce9.jpg	→ images/玉成公園.jpg
+118	胡適公園	uploads/attractions/a7f81a61df94418489890cdf566d0141.jpg	→ images/胡適公園.jpg
+119	四分河濱公園	uploads/attractions/622417d5f8b64c5fbd595c80c3ca6671.jpg	→ images/四分河濱公園.jpg
+120	中研公園	uploads/attractions/0a24d9962eb24982bd9f720e268818ec.jpg	→ images/中研公園.jpg
+121	兒童新樂園	uploads/attractions/b1faa8ee75bd4d96b0a544051b13d6f9.jpg	→ images/兒童新樂園.jpg

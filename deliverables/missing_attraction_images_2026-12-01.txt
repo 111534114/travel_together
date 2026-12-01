@@ -1,0 +1,26 @@
+修復前缺少的景點照片（已於 2026-12-01 修復）
+以下為修復前失效的路徑；目前資料庫已改指向 ZIP 中對應且由 Git 追蹤的 static/images 照片。
+
+79	防災科學教育館	uploads/attractions/4b5220dd27cb404d8980c38e7895d53d.jpg
+80	亞洲寵物博物館（預約制）	uploads/attractions/bfa31b28d1714396a75708a18fdbf83c.jpg
+81	台北花市（臺北花卉批發市場）	uploads/attractions/0a22dbb76a624015b5cdee1e53614d08.jpg
+83	金面山步道 清代採石場遺址	uploads/attractions/3f026353c6034651965e48e95c4953b3.jpg
+102	四獸山市民森林碑	uploads/attractions/2fbf006ce88644629df92bee30fe5e5c.jpg
+103	南港公園	uploads/attractions/373842cfbbf944edb3d651b39c409fc3.jpg
+104	瓶蓋印象公園	uploads/attractions/ce4567139d8747d5b533e3068fb83dfd.jpg
+106	山水綠生態公園	uploads/attractions/a1c188cbcc424c94b8330512f482ea1d.jpg
+107	後山埤	uploads/attractions/e0dcb0919d3e40658341d0462e63ebe2.jpg
+108	南興公園	uploads/attractions/6386506e7c544d788fff52d4170fa4c8.jpg
+109	南港山親山步道	uploads/attractions/184601c34a6649e3a871424f7c9fc292.jpg
+110	中國信託文薈館 CTBC Museum	uploads/attractions/cc6bead14bf143baa8eac3e5488b62db.png
+111	麗山橋口步道	uploads/attractions/7b835553211945e38e7c0a1b1520a759.jpg
+112	三重世貿公園	uploads/attractions/6cf9e5b276ef4aeea50f9a189552e0fe.jpg
+113	南港山南峰	uploads/attractions/2be4724676b948d48a40dfd76ae763fb.jpg
+114	馬蹄形觀景台	uploads/attractions/ca6afbe1caea4053a53a11a4cf334243.jpg
+115	成美左岸河濱公園	uploads/attractions/f1e2f82a65bf49f7b390dde44166a131.jpg
+116	黃蟬園	uploads/attractions/31896ec8bb414afd9a31e66874b3af34.jpg
+117	玉成公園	uploads/attractions/2f0279ffd839497d9cfd667dee789ce9.jpg
+118	胡適公園	uploads/attractions/a7f81a61df94418489890cdf566d0141.jpg
+119	四分河濱公園	uploads/attractions/622417d5f8b64c5fbd595c80c3ca6671.jpg
+120	中研公園	uploads/attractions/0a24d9962eb24982bd9f720e268818ec.jpg
+121	兒童新樂園	uploads/attractions/b1faa8ee75bd4d96b0a544051b13d6f9.jpg

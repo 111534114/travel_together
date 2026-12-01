@@ -1,0 +1,9 @@
+.lc-overlay { position: fixed; inset: 0; z-index: 3800; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 35, 38, .55); }
+.lc-box { width: min(380px, 100%); padding: 24px 26px 20px; color: #23373A; background: #fff; border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); text-align: center; }
+.lc-title { margin: 0 0 8px; font-size: 20px; }
+.lc-text { margin: 0 0 18px; color: #708284; font-size: 14px; line-height: 1.7; }
+.lc-actions { display: flex; gap: 10px; }
+.lc-btn { flex: 1; padding: 11px 0; color: #4B838B; background: #fff; border: 1.5px solid #4B838B; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+.lc-btn:hover { background: #EDF6F7; }
+.lc-danger { color: #fff; background: #C0392B; border-color: #C0392B; }
+.lc-danger:hover { color: #fff; background: #A93226; }

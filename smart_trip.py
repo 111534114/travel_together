@@ -366,7 +366,7 @@ def estimate_budget(itinerary, people, nights, lodging_prices, tier="mid"):
             lodging += tier_price * rooms
             reference_nights += 1
     if reference_nights:
-        notes.append(f"有 {reference_nights} 晚沒有房價資料，以{tier_label}每房每晚約 NT$ {tier_price:,} 估算。")
+        notes.append(f"有 {reference_nights} 晚沒有房價資料，以每房每晚約 NT$ {tier_price:,} 估算。")
     meal_days = len({item.get("itinerary_date") for item in itinerary}) or max(nights, 1)
     restaurant_count = sum(1 for item in itinerary if item.get("item_type") == "restaurant")
     if restaurant_count < meal_days * 2:

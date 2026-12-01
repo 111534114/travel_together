@@ -23,7 +23,7 @@ import trip_preferences
 from config import GOOGLE_MAPS_BROWSER_KEY
 from db import get_db_connection
 from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
-from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
+from utils import delete_uploaded_image, format_hm, get_cities, get_city_districts, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
 from content_moderation import is_image_explicit
 from chat_moderation import REMOVED_CHAT_CONTENT, blocked_term, remove_trip_message
 import smart_trip
@@ -1134,14 +1134,15 @@ def browse_attractions():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/attractions.html", attractions=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["a.status = 'active'", "a.deleted_at IS NULL"]
@@ -1156,6 +1157,9 @@ def browse_attractions():
         if city_id:
             conditions.append("a.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("a.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -1181,14 +1185,15 @@ def browse_attractions():
         for country in countries:  # 幫每個國家標上所屬大洲，排行榜篩選列的「先選大洲再選國家」要用
             country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor)  # 城市底下目前有景點用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/attractions.html", attractions=attractions, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/attractions/rankings")
@@ -1752,14 +1757,15 @@ def browse_restaurants():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/restaurants.html", restaurants=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["r.status = 'active'", "r.deleted_at IS NULL"]
@@ -1774,6 +1780,9 @@ def browse_restaurants():
         if city_id:
             conditions.append("r.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("r.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -1797,15 +1806,18 @@ def browse_restaurants():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，地區篩選的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor, table="restaurants")  # 城市底下目前有餐廳用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/restaurants.html", restaurants=restaurants, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/restaurants/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看
@@ -1955,14 +1967,15 @@ def browse_accommodations():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/accommodations.html", accommodations=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["ac.status = 'active'", "ac.deleted_at IS NULL"]
@@ -1977,6 +1990,9 @@ def browse_accommodations():
         if city_id:
             conditions.append("ac.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("ac.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -2000,15 +2016,18 @@ def browse_accommodations():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，地區篩選的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor, table="accommodations")  # 城市底下目前有住宿用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/accommodations.html", accommodations=accommodations, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/accommodations/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看
@@ -2469,7 +2488,7 @@ def trip_detail(trip_id):
         ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories)
         actual = ledger_data["total"]  # 已花多少：換成行程幣別後加總(只算實際支出)
         transport_summary = _summarize_transport_time(itinerary)
-        stay_tier = request.args.get("tier") if request.args.get("tier") in smart_trip.LODGING_TIERS else "mid"
+        stay_tier = "mid"  # 沒有房價的晚上以中價位估算（住宿價位切換已拿掉）
         try:
             stay_plan, budget_estimate = _build_stay_plan(cursor, trip, _load_planning_items(cursor, trip_id), stay_tier)
         except Exception as error:  # 住宿與預算建議失敗不影響行程頁其他區塊
@@ -3535,6 +3554,16 @@ def smart_schedule_apply(trip_id):
 def _build_stay_plan(cursor, trip, items, tier):
     """住宿與預算建議：每一晚依當天最後一站推薦附近住宿，並依已排入的行程估算整趟預算。"""
     nights = max(0, (trip["end_date"] - trip["start_date"]).days)
+    # 沒有連到網站資料的項目（手動輸入、AI 加的），名稱和網站收錄的地點相同就借用座標，讓「當天最後一站」更常找得到
+    for item in items:
+        item["map_lat"], item["map_lng"] = item.get("lat"), item.get("lng")
+    try:
+        _match_map_coords(cursor, items, trip.get("city_id"), trip.get("city"))
+    except Exception as error:
+        print("住宿建議座標比對失敗：", error)
+    for item in items:
+        if item.get("lat") is None and item.get("map_lat") is not None:
+            item["lat"], item["lng"] = item["map_lat"], item["map_lng"]
     by_day = {}
     for item in items:
         by_day.setdefault(item["itinerary_date"], []).append(item)
@@ -3556,7 +3585,7 @@ def _build_stay_plan(cursor, trip, items, tier):
             priced = sorted(float(h["price_per_night"]) for h in hotels if h.get("price_per_night"))
             lodging_prices.append(priced[len(priced) // 2] if priced else None)
         plan.append({"date": day, "anchor": anchor["title"] if anchor else ("行程中心點" if center else None),
-                     "booked": booked, "hotels": hotels})
+                     "anchor_is_stop": bool(anchor), "booked": booked, "hotels": hotels})
     budget = smart_trip.estimate_budget(items, trip.get("people_count"), nights, lodging_prices, tier)
     return plan, budget
 

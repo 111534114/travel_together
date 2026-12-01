@@ -1,7 +1,8 @@
 (() => {
   // 幣別選單：價格預設是台幣；選了別的貨幣，頁面上標了 data-twd 的金額會用匯率換算成那種貨幣顯示(約略價，實際以訂房／訂票網站為準)。
   const KEY = 'siteCurrency';
-  const COMMON = ['TWD', 'USD', 'JPY', 'EUR', 'KRW', 'CNY', 'HKD', 'GBP', 'SGD', 'THB', 'AUD', 'MYR'];
+  let COMMON = ['TWD'];
+  let ORDER = [];  // 常用貨幣只有台幣(跟 Trip.com 一樣)；伺服器有給就用伺服器的
   const state = { code: 'TWD', rates: { TWD: 1 }, names: { TWD: '新台幣' }, loaded: false, listeners: [] };
   try { state.code = localStorage.getItem(KEY) || 'TWD'; } catch (error) { state.code = 'TWD'; }
 
@@ -46,14 +47,16 @@
     if (state.loaded) return;
     try {
       const cached = JSON.parse(sessionStorage.getItem('siteCurrencyData') || 'null');
-      if (cached && Date.now() - cached.at < 6 * 3600 * 1000) { Object.assign(state, { rates: cached.rates, names: cached.names, loaded: true }); return; }
+      if (cached && cached.v === 3 && Date.now() - cached.at < 6 * 3600 * 1000) { Object.assign(state, { rates: cached.rates, names: cached.names, loaded: true }); ORDER = cached.order || []; if (cached.common) COMMON = cached.common; return; }
     } catch (error) { /* 忽略壞掉的快取 */ }
     try {
       const response = await fetch('/api/currencies', { headers: { Accept: 'application/json' } });
       if (!response.ok) throw new Error('匯率載入失敗');
       const data = await response.json();
       Object.assign(state, { rates: data.rates, names: data.names, loaded: true });
-      try { sessionStorage.setItem('siteCurrencyData', JSON.stringify({ at: Date.now(), rates: data.rates, names: data.names })); } catch (error) { /* ignore */ }
+      if (Array.isArray(data.common) && data.common.length) COMMON = data.common;
+      if (Array.isArray(data.order)) ORDER = data.order;
+      try { sessionStorage.setItem('siteCurrencyData', JSON.stringify({ v: 3, at: Date.now(), rates: data.rates, names: data.names, order: data.order, common: data.common })); } catch (error) { /* ignore */ }
     } catch (error) {
       state.loaded = false;
     }
@@ -89,7 +92,7 @@
     const body = el('div', 'cur-body');
     const note = el('p', 'cur-note', '價格預設是台幣；選其他貨幣會用匯率換算，只是參考價，實際金額以訂房、訂票網站收款為準。');
 
-    const codes = Object.keys(state.rates).sort();
+    const codes = ORDER.length ? ORDER.filter((code) => state.rates[code]) : Object.keys(state.rates);  // 順序照 Trip.com
     const row = (code) => {
       const button = el('button', 'cur-item' + (code === state.code ? ' active' : ''));
       button.type = 'button';

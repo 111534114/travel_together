@@ -178,6 +178,7 @@ class AttractionRankingTests(unittest.TestCase):
         with patch("blueprints.member.get_db_connection", return_value=connection), \
              patch("blueprints.member.get_countries", return_value=[]), \
              patch("blueprints.member.get_cities", return_value=[]), \
+             patch("blueprints.member.get_city_districts", return_value={}), \
              patch("blueprints.member._addable_trips", return_value=[]), \
              patch.dict(app.jinja_env.globals, {"friend_group_feature_enabled": lambda: False}):
             response = client.get("/member/attractions?keyword=九份")

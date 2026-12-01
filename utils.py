@@ -1,5 +1,6 @@
 import io  # 匯入 io，用來在記憶體中組出 CSV 檔案內容
 import ipaddress
+import re
 from datetime import time as time_type, timedelta  # 匯入 time/timedelta，用來把資料庫的 TIME 欄位格式化成 HH:MM
 import os  # 匯入作業系統相關功能，用來處理檔案路徑與資料夾
 from pathlib import Path
@@ -298,6 +299,40 @@ def get_cities(cursor, country_id=None):  # 定義取得城市清單的共用函
     cities.sort(key=lambda city: (city["country_id"],) + _region_sort_key(city))  # 先依國家、再依地區慣用順序、城市名稱排序(穩定排序，國家順序不會被打亂)
 
     return cities  # 回傳查詢結果(城市清單)
+
+
+def extract_district(address, city_name=None):  # 定義函式：從地址字串裡解析出行政區名稱，解析不到就回傳 None
+    """地址沒有獨立的行政區欄位，只能用正規表示式從地址裡找「OO區」。
+    一定要緊接在城市名稱後面才算數(例如「台北市中山區」的「中山區」)，不然像「內湖科技園區」
+    這種地名本身帶「區」字、但不是行政區的情況會被誤判成行政區。"""
+    if not address or not city_name:
+        return None
+    escaped_city = re.escape(city_name.replace("臺", "台")).replace("台", "[台臺]")  # 城市名稱與地址的「台／臺」兩種寫法都要能比對到
+    match = re.search(escaped_city + r"([一-鿿]{2,3}[區区])", address)
+    if not match:
+        return None
+    return match.group(1).replace("区", "區").replace("内", "內")  # 統一成繁體，避免地址裡簡體字造成同一行政區出現兩筆
+
+
+def get_city_districts(cursor, table="attractions"):  # 定義函式：依城市分組列出目前景點/餐廳/住宿有用到的行政區，給「地區」篩選最後一層(城市→行政區)用
+    """地址欄位沒有獨立的行政區資料，用正規表示式從地址解析「OO區」字樣，依城市分組、去除重複後回傳。
+    資料庫沒有行政區專屬欄位，所以用地址推算；非台灣地址大多解析不到，該城市就不會多出這一層。
+    table 只會是程式內寫死的 "attractions"／"restaurants"／"accommodations"，不是外部輸入，可以直接組進 SQL。"""
+    cursor.execute(
+        f"""
+        SELECT t.city_id, t.address, ci.name AS city_name
+        FROM {table} t
+        JOIN cities ci ON ci.city_id = t.city_id
+        WHERE t.deleted_at IS NULL AND t.address IS NOT NULL
+        """
+    )
+    districts_by_city = {}
+    for row in cursor.fetchall():
+        district = extract_district(row["address"], row["city_name"])
+        if not district:
+            continue
+        districts_by_city.setdefault(row["city_id"], set()).add(district)
+    return {city_id: sorted(names) for city_id, names in districts_by_city.items()}  # 每個城市的行政區名稱排序後回傳
 
 
 def group_cities_by_region(cities):  # 定義函式：把城市清單依國家、地區分組，方便樣板畫出分組(optgroup)的下拉選單

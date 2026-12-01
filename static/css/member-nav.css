@@ -273,13 +273,17 @@
     padding: 12px 14px; color: #37676D; background: #fff; border: 2px solid #4B838B; border-radius: 10px;
     font-size: 16px; font-weight: 800;
 }
-.member-shell .side-link.side-login:hover { color: #fff; background: #4B838B; }
+.member-shell .side-link.side-login:hover { color: #2F6C75; background: #fff; border-color: #2F6C75; box-shadow: 0 4px 12px rgba(47, 108, 117, .22); }  /* 滑過去只加深邊框，不填色 */
 .member-shell .side-link.side-register {
     margin-top: 8px; padding: 13px 14px; color: #fff; background: linear-gradient(135deg, #4B838B, #2F6C75);
     border: 2px solid #2F6C75; border-radius: 10px; font-size: 16px; font-weight: 800;
     box-shadow: 0 6px 16px rgba(47, 108, 117, .38);
 }
-.member-shell .side-link.side-register:hover { color: #fff; background: #2F6C75; transform: translateY(-1px); }
+.member-shell .side-link.side-register:hover { color: #fff; background: linear-gradient(135deg, #4B838B, #2F6C75); border-color: #2F6C75; transform: none; box-shadow: 0 6px 16px rgba(47, 108, 117, .38); }  /* 免費註冊滑過去不變色 */
 @media (max-width: 850px) {
     .member-shell .side-link.side-login, .member-shell .side-link.side-register { padding: 9px 14px; font-size: 14px; }
 }
+
+/* 登出：紅色，一眼看出是離開帳號的動作；滑過去變淡紅底 */
+.member-shell .side-link.side-logout { color: #C0392B; font-weight: 700; }
+.member-shell .side-link.side-logout:hover { color: #A93226; background: #FDECEA; }

@@ -10,23 +10,24 @@
 <form class="member-form compact attraction-filter" method="get">
     <div class="form-grid-member">
         <label>關鍵字<input name="keyword" value="{{ keyword }}" placeholder="餐廳名稱或地址"></label>
-        <label>國家
-            <select id="countrySelect" name="country_id">
-                <option value="">全部國家</option>
-                {% for country in countries %}
-                <option value="{{ country.country_id }}" {{ 'selected' if country_id == country.country_id|string else '' }}>{{ country.name }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        <label>城市
-            <select id="citySelect" name="city_id">
-                <option value="">全部城市</option>
-                {% for city in cities %}
-                <option value="{{ city.city_id }}" data-country="{{ city.country_id }}" {{ 'selected' if city_id == city.city_id|string else '' }}>{{ city.name }}</option>
-                {% endfor %}
-            </select>
+        <label class="region-picker-field">地區
+            <button type="button" class="region-picker-trigger" id="regionTrigger" aria-haspopup="true" aria-expanded="false">
+                <span id="regionTriggerLabel">全部地區</span>
+            </button>
+            <input type="hidden" name="country_id" id="countryIdInput" value="{{ country_id }}">
+            <input type="hidden" name="city_id" id="cityIdInput" value="{{ city_id }}">
+            <input type="hidden" name="district" id="districtInput" value="{{ district }}">
+            <div class="region-picker-panel" id="regionPanel" hidden>
+                <div class="region-picker-panel-head">
+                    <button type="button" class="region-picker-back" id="regionBack" hidden>← 返回</button>
+                    <span id="regionPanelTitle">選擇大洲</span>
+                    <button type="button" class="region-picker-panel-close" id="regionClose" aria-label="關閉">✕</button>
+                </div>
+                <ul class="region-picker-list" id="regionList" role="listbox"></ul>
+            </div>
         </label>
     </div>
+    <script type="application/json" id="regionPickerData">{{ {"continents": world_continents, "countries": countries, "cities": cities, "city_districts": city_districts} | tojson }}</script>
     <div class="form-actions-member">
         <label class="favorites-toggle"><input type="checkbox" name="favorites_only" value="1" {{ 'checked' if favorites_only else '' }} onchange="this.form.requestSubmit()"><span>♡ 只看我的收藏</span></label>
         <button class="member-btn primary" type="submit">篩選</button>
@@ -123,20 +124,230 @@
 
 {% include 'member/_add_to_trip_modal.html' %}
 <script>
-    function filterCitiesByCountry() {
-        var countryId = document.getElementById('countrySelect').value;
-        var citySelect = document.getElementById('citySelect');
-        if (!citySelect._allCityNodes) citySelect._allCityNodes = Array.prototype.slice.call(citySelect.children);
-        var currentValue = citySelect.value;
-        citySelect.innerHTML = '';
-        citySelect._allCityNodes.forEach(function (node) {
-            if (!countryId || !node.dataset.country || node.dataset.country === countryId) citySelect.appendChild(node);
+    // 地區選擇：一個欄位內完成大洲→國家→區域→城市→行政區五層篩選，點大洲才會跳出該大洲的國家
+    (function () {
+        var data = JSON.parse(document.getElementById('regionPickerData').textContent);
+        var countriesByContinent = {};
+        data.countries.forEach(function (country) {
+            var continent = country.continent || '其他地區';
+            (countriesByContinent[continent] = countriesByContinent[continent] || []).push(country);
         });
-        var stillThere = Array.prototype.some.call(citySelect.querySelectorAll('option'), function (o) { return o.value === currentValue; });
-        citySelect.value = stillThere ? currentValue : '';
-    }
-    document.getElementById('countrySelect').addEventListener('change', filterCitiesByCountry);
-    window.addEventListener('DOMContentLoaded', filterCitiesByCountry);
+        var citiesByCountry = {};
+        data.cities.forEach(function (city) {
+            (citiesByCountry[city.country_id] = citiesByCountry[city.country_id] || []).push(city);
+        });
+        var countryById = {}, cityById = {};
+        data.countries.forEach(function (c) { countryById[c.country_id] = c; });
+        data.cities.forEach(function (c) { cityById[c.city_id] = c; });
+        var districtsByCity = data.city_districts || {};  // 從地址解析出來的行政區，依城市分組，key 是城市 id 字串
+
+        // 地區分區順序跟 utils.py 的 REGION_DISPLAY_ORDER 對應，沒列出的地區排在中間
+        var REGION_ORDER = {
+            '北部': 0, '中部': 1, '南部': 2, '東部': 3, '離島': 4,
+            '北海道': 0, '東北地方': 1, '關東': 2, '中部地方': 3,
+            '關西': 4, '中國地方': 5, '四國': 6, '九州': 7
+        };
+        var regionsByCountry = {};
+        data.cities.forEach(function (city) {
+            if (!city.region) return;
+            var list = regionsByCountry[city.country_id] = regionsByCountry[city.country_id] || [];
+            if (list.indexOf(city.region) === -1) list.push(city.region);
+        });
+        Object.keys(regionsByCountry).forEach(function (countryId) {
+            regionsByCountry[countryId].sort(function (a, b) {
+                var orderA = REGION_ORDER[a] !== undefined ? REGION_ORDER[a] : 500;
+                var orderB = REGION_ORDER[b] !== undefined ? REGION_ORDER[b] : 500;
+                return orderA - orderB || a.localeCompare(b);
+            });
+        });
+
+        var trigger = document.getElementById('regionTrigger');
+        var triggerLabel = document.getElementById('regionTriggerLabel');
+        var panel = document.getElementById('regionPanel');
+        var panelTitle = document.getElementById('regionPanelTitle');
+        var backButton = document.getElementById('regionBack');
+        var closeButton = document.getElementById('regionClose');
+        var list = document.getElementById('regionList');
+        var countryIdInput = document.getElementById('countryIdInput');
+        var cityIdInput = document.getElementById('cityIdInput');
+        var districtInput = document.getElementById('districtInput');
+
+        var level = 'continent';
+        var currentContinent = '';
+        var currentCountry = null;
+        var currentRegion = '';
+        var currentCity = null;
+
+        function closePanel() { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); }
+        function openPanel() { panel.hidden = false; trigger.setAttribute('aria-expanded', 'true'); }
+
+        function makeItem(text, onClick, opts) {
+            opts = opts || {};
+            var li = document.createElement('li');
+            var button = document.createElement('button');
+            button.type = 'button';
+            if (opts.active) button.className = 'is-active';
+            var label = document.createElement('span');
+            label.textContent = text;
+            button.appendChild(label);
+            if (opts.hasChildren) {
+                var arrow = document.createElement('span');
+                arrow.className = 'region-picker-arrow';
+                arrow.textContent = '›';
+                button.appendChild(arrow);
+            }
+            button.addEventListener('click', onClick);
+            li.appendChild(button);
+            return li;
+        }
+
+        function renderContinentLevel() {
+            level = 'continent';
+            panelTitle.textContent = '選擇大洲';
+            backButton.hidden = true;
+            list.replaceChildren();
+            list.appendChild(makeItem('全部地區', selectAll, { active: !countryIdInput.value }));
+            data.continents.forEach(function (continent) {
+                list.appendChild(makeItem(continent, function () {
+                    currentContinent = continent;
+                    renderCountryLevel();
+                }, { hasChildren: true }));
+            });
+        }
+
+        function renderCountryLevel() {
+            level = 'country';
+            panelTitle.textContent = currentContinent;
+            backButton.hidden = false;
+            list.replaceChildren();
+            (countriesByContinent[currentContinent] || []).forEach(function (country) {
+                var countryIdStr = String(country.country_id);
+                list.appendChild(makeItem(country.name, function () {
+                    currentCountry = country;
+                    currentRegion = '';
+                    if ((regionsByCountry[country.country_id] || []).length) renderRegionLevel(country);
+                    else renderCityLevel(country);
+                }, { hasChildren: true, active: countryIdInput.value === countryIdStr }));
+            });
+        }
+
+        function renderRegionLevel(country) {
+            level = 'region';
+            panelTitle.textContent = country.name;
+            backButton.hidden = false;
+            list.replaceChildren();
+            list.appendChild(makeItem('全部' + country.name, function () {
+                selectCountry(country);
+            }, { active: countryIdInput.value === String(country.country_id) && !cityIdInput.value }));
+            regionsByCountry[country.country_id].forEach(function (region) {
+                list.appendChild(makeItem(region, function () {
+                    currentRegion = region;
+                    renderCityLevel(country, region);
+                }, { hasChildren: true }));
+            });
+        }
+
+        function renderCityLevel(country, region) {
+            level = 'city';
+            panelTitle.textContent = region ? (country.name + '・' + region) : country.name;
+            backButton.hidden = false;
+            list.replaceChildren();
+            list.appendChild(makeItem('全部' + (region || country.name), function () {
+                selectCountry(country);
+            }, { active: countryIdInput.value === String(country.country_id) && !cityIdInput.value }));
+            (citiesByCountry[country.country_id] || []).filter(function (city) {
+                return !region || city.region === region;
+            }).forEach(function (city) {
+                var cityIdStr = String(city.city_id);
+                list.appendChild(makeItem(city.name, function () {
+                    currentCity = city;
+                    if ((districtsByCity[cityIdStr] || []).length) renderDistrictLevel(country, city);
+                    else selectCity(country, city);
+                }, { hasChildren: !!(districtsByCity[cityIdStr] || []).length, active: cityIdInput.value === cityIdStr && !districtInput.value }));
+            });
+        }
+
+        function renderDistrictLevel(country, city) {
+            level = 'district';
+            panelTitle.textContent = city.name;
+            backButton.hidden = false;
+            list.replaceChildren();
+            list.appendChild(makeItem('全部' + city.name, function () {
+                selectCity(country, city);
+            }, { active: cityIdInput.value === String(city.city_id) && !districtInput.value }));
+            (districtsByCity[String(city.city_id)] || []).forEach(function (districtName) {
+                list.appendChild(makeItem(districtName, function () {
+                    selectDistrict(country, city, districtName);
+                }, { active: districtInput.value === districtName }));
+            });
+        }
+
+        function selectAll() {
+            countryIdInput.value = '';
+            cityIdInput.value = '';
+            districtInput.value = '';
+            triggerLabel.textContent = '全部地區';
+            closePanel();
+        }
+        function selectCountry(country) {
+            countryIdInput.value = String(country.country_id);
+            cityIdInput.value = '';
+            districtInput.value = '';
+            triggerLabel.textContent = country.name;
+            closePanel();
+        }
+        function selectCity(country, city) {
+            countryIdInput.value = String(country.country_id);
+            cityIdInput.value = String(city.city_id);
+            districtInput.value = '';
+            triggerLabel.textContent = country.name + '・' + city.name;
+            closePanel();
+        }
+        function selectDistrict(country, city, districtName) {
+            countryIdInput.value = String(country.country_id);
+            cityIdInput.value = String(city.city_id);
+            districtInput.value = districtName;
+            triggerLabel.textContent = country.name + '・' + city.name + '・' + districtName;
+            closePanel();
+        }
+
+        trigger.addEventListener('click', function () {
+            if (panel.hidden) { renderContinentLevel(); openPanel(); } else { closePanel(); }
+        });
+        closeButton.addEventListener('click', closePanel);
+        backButton.addEventListener('click', function () {
+            if (level === 'district') {
+                renderCityLevel(currentCountry, currentRegion || undefined);
+            } else if (level === 'city') {
+                if (currentRegion) renderRegionLevel(currentCountry);
+                else renderCountryLevel();
+            } else if (level === 'region') {
+                renderCountryLevel();
+            } else if (level === 'country') {
+                renderContinentLevel();
+            }
+        });
+        // 面板內點選項會換掉內容(換成下一層)，點到的按鈕這時已經從畫面上移除，
+        // 等事件往上冒泡到 document 時 panel.contains(event.target) 會誤判成「點在外面」
+        // 導致面板選完馬上被關掉、看不到換層結果，所以面板內的點擊要先攔下來不讓它冒泡出去。
+        panel.addEventListener('click', function (event) { event.stopPropagation(); });
+        document.addEventListener('click', function (event) {
+            if (!panel.hidden && !trigger.contains(event.target)) closePanel();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !panel.hidden) { closePanel(); trigger.focus(); }
+        });
+
+        // 網址已經帶著選好的國家/城市/行政區時(例如篩選後重新整理)，欄位文字要顯示對應名稱
+        var cityId = cityIdInput.value, countryId = countryIdInput.value, districtName = districtInput.value;
+        if (cityId && cityById[cityId]) {
+            var city = cityById[cityId];
+            var country = countryById[city.country_id];
+            triggerLabel.textContent = (country ? country.name + '・' : '') + city.name + (districtName ? '・' + districtName : '');
+        } else if (countryId && countryById[countryId]) {
+            triggerLabel.textContent = countryById[countryId].name;
+        }
+    })();
 
     const rankingDialog = document.getElementById('restaurantRankingDialog');
     const rankingChartList = rankingDialog.querySelector('[data-ranking-chart-list]');

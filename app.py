@@ -11,6 +11,7 @@ from booking_search import (
     filter_prices, mark_saved_live_trains, price_buckets, price_range, time_band_options, value_range,
 )
 import continents  # 洲名 → 國家清單
+from currency_list import COMMON_CURRENCIES, CURRENCY_LIST, CURRENCY_NAMES  # 幣別選單的貨幣清單(照 Trip.com)
 import link_check  # 飯店官網連結檢查
 import requests  # 匯入 requests，用來呼叫 LINE 的個人資料 API
 from datetime import datetime, timedelta
@@ -489,9 +490,9 @@ def api_currencies():
         except Exception as error:
             print("匯率查詢失敗(沿用上一次的匯率)：", error)
             _currency_cache["expires"] = now + 300  # 失敗時 5 分鐘後再試，不要每個請求都重打
-    names = _currency_names()
-    rates = {code: rate for code, rate in _currency_cache["rates"].items() if code == "TWD" or code in names}
-    return jsonify(base="TWD", updated=_currency_cache["updated"], rates=rates, names={c: names.get(c, c) for c in rates})
+    # 只列 Trip.com 幣別選單上有的貨幣(順序、名稱都照 Trip.com)，而且要有匯率才列
+    rates = {code: _currency_cache["rates"][code] for code, _ in CURRENCY_LIST if code == "TWD" or code in _currency_cache["rates"]}
+    return jsonify(base="TWD", updated=_currency_cache["updated"], rates=rates, names={c: CURRENCY_NAMES[c] for c in rates}, common=COMMON_CURRENCIES, order=list(rates))
 
 
 def money(amount):
@@ -3653,7 +3654,10 @@ def admin_logs():
 def logout():  # 定義登出函式
     session.clear()  # 清空 session，移除登入狀態
     flash("你已成功登出。", "success")  # 顯示登出成功訊息
-    return redirect(url_for("login"))  # 導向登入頁
+    response = redirect(url_for("login"))  # 導向登入頁
+    response.headers["Cache-Control"] = "no-store"  # 登出這個動作本身不能被瀏覽器快取或重播
+    response.headers["Clear-Site-Data"] = '"cache"'  # 請瀏覽器清掉這個網站的快取(含上一頁的記憶)，上一頁就一定會重新跟網站要
+    return response
 
 
 if __name__ == "__main__":  # 僅供本機開發；公開測試請使用 serve_public.py

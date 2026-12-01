@@ -130,7 +130,6 @@ def list_accommodations():  # 定義住宿列表頁函式
         "accommodation_type-desc": "ac.accommodation_type DESC",
         "price_per_night-asc": "ac.price_per_night ASC", "price_per_night-desc": "ac.price_per_night DESC",
         "status-asc": "ac.status ASC", "status-desc": "ac.status DESC",
-        "ai_verified_at-asc": "ac.ai_verified_at ASC", "ai_verified_at-desc": "ac.ai_verified_at DESC",
     }
     sort = request.args.get("sort", "").strip()
     if sort not in sort_options:
@@ -190,7 +189,7 @@ def list_accommodations():  # 定義住宿列表頁函式
             f"""
             SELECT ac.accommodation_id, ac.name, ac.address, ac.accommodation_type,
                    ac.price_per_night, ac.check_in_time, ac.check_out_time,
-                   ac.image_path, ac.status, ac.ai_verified_at,
+                   ac.image_path, ac.status,
                    cat.category_name, co.name AS country_name, ci.name AS city_name
             FROM accommodations ac
             LEFT JOIN categories cat ON cat.category_id = ac.category_id

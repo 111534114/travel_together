@@ -114,7 +114,6 @@ def list_restaurants():  # 定義餐廳列表頁函式
         "cuisine_type-asc": "r.cuisine_type ASC", "cuisine_type-desc": "r.cuisine_type DESC",
         "price_level-asc": "r.price_level ASC", "price_level-desc": "r.price_level DESC",
         "status-asc": "r.status ASC", "status-desc": "r.status DESC",
-        "ai_verified_at-asc": "r.ai_verified_at ASC", "ai_verified_at-desc": "r.ai_verified_at DESC",
     }
     sort = request.args.get("sort", "").strip()
     if sort not in sort_options:
@@ -173,7 +172,7 @@ def list_restaurants():  # 定義餐廳列表頁函式
         cursor.execute(  # 查詢當頁的餐廳資料，並關聯分類、國家、城市名稱
             f"""
             SELECT r.restaurant_id, r.name, r.address, r.cuisine_type, r.price_level,
-                   r.image_path, r.status, r.ai_verified_at,
+                   r.image_path, r.status,
                    cat.category_name, co.name AS country_name, ci.name AS city_name
             FROM restaurants r
             LEFT JOIN categories cat ON cat.category_id = r.category_id

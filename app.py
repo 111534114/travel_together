@@ -32,7 +32,6 @@ from blueprints.accommodations import accommodations_bp  # 匯入住宿管理的
 from blueprints.locations import locations_bp, COUNTRY_CONTINENT, WORLD_CONTINENTS  # 匯入國家/城市管理的藍圖，以及國家 -> 大洲對照表
 from blueprints.categories import categories_bp  # 匯入分類管理的藍圖
 from blueprints.proposals import proposals_bp  # 匯入會員提案審核的藍圖
-from blueprints.ai_data import ai_data_bp  # 匯入 AI 使用資料維護的藍圖
 from blueprints.reports import reports_bp  # 匯入統計報表匯出的藍圖
 from blueprints.logs import logs_bp  # 匯入操作紀錄查詢的藍圖
 from blueprints.ai_chat import ai_chat_bp  # 匯入 AI 助理對話的藍圖
@@ -220,7 +219,6 @@ app.register_blueprint(accommodations_bp)  # 註冊住宿管理路由
 app.register_blueprint(locations_bp)  # 註冊國家/城市管理路由
 app.register_blueprint(categories_bp)  # 註冊分類管理路由
 app.register_blueprint(proposals_bp)  # 註冊提案審核路由
-app.register_blueprint(ai_data_bp)  # 註冊 AI 資料維護路由
 app.register_blueprint(reports_bp)  # 註冊統計報表路由
 app.register_blueprint(logs_bp)  # 註冊操作紀錄路由
 app.register_blueprint(ai_chat_bp)  # 註冊 AI 助理對話路由

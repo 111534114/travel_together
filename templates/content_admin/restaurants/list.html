@@ -61,8 +61,6 @@
             <option value="location-desc" {{ 'selected' if sort == 'location-desc' else '' }}>國家／城市 Z→A</option>
             <option value="status-asc" {{ 'selected' if sort == 'status-asc' else '' }}>狀態 A→Z</option>
             <option value="status-desc" {{ 'selected' if sort == 'status-desc' else '' }}>狀態 Z→A</option>
-            <option value="ai_verified_at-desc" {{ 'selected' if sort == 'ai_verified_at-desc' else '' }}>AI 確認日期 新→舊</option>
-            <option value="ai_verified_at-asc" {{ 'selected' if sort == 'ai_verified_at-asc' else '' }}>AI 確認日期 舊→新</option>
         </select>
 
         <button type="submit">🔍 搜尋</button>
@@ -111,7 +109,6 @@
                 <th>價位</th>
                 <th>國家/城市</th>
                 <th>狀態</th>
-                <th>AI 確認日期</th>
                 <th>操作</th>
             </tr>
             </thead>
@@ -148,7 +145,6 @@
                         <span class="status-hidden">隱藏</span>
                     {% endif %}
                 </td>
-                <td>{{ restaurant.ai_verified_at or '尚未確認' }}</td>
                 <td>
                     <a href="{{ url_for('restaurants.edit_restaurant', restaurant_id=restaurant.restaurant_id) }}" class="small-button">編輯</a>
                     <form method="POST"

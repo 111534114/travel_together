@@ -61,8 +61,6 @@
             <option value="suggested_duration-desc" {{ 'selected' if sort == 'suggested_duration-desc' else '' }}>建議停留 長→短</option>
             <option value="status-asc" {{ 'selected' if sort == 'status-asc' else '' }}>狀態 A→Z</option>
             <option value="status-desc" {{ 'selected' if sort == 'status-desc' else '' }}>狀態 Z→A</option>
-            <option value="ai_verified_at-desc" {{ 'selected' if sort == 'ai_verified_at-desc' else '' }}>AI 確認日期 新→舊</option>
-            <option value="ai_verified_at-asc" {{ 'selected' if sort == 'ai_verified_at-asc' else '' }}>AI 確認日期 舊→新</option>
         </select>
 
         <button type="submit">🔍 搜尋</button>
@@ -111,7 +109,6 @@
                 <th>票價</th>
                 <th>建議停留</th>
                 <th>狀態</th>
-                <th>AI 確認日期</th>
                 <th>操作</th>
             </tr>
             </thead>
@@ -148,7 +145,6 @@
                         <span class="status-hidden">隱藏</span>
                     {% endif %}
                 </td>
-                <td>{{ attraction.ai_verified_at or '尚未確認' }}</td>
                 <td>
                     <a href="{{ url_for('attractions.edit_attraction', attraction_id=attraction.attraction_id) }}" class="small-button">編輯</a>
                     <form method="POST"

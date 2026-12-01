@@ -23,7 +23,7 @@ import trip_preferences
 from config import GOOGLE_MAPS_BROWSER_KEY
 from db import get_db_connection
 from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
-from utils import delete_uploaded_image, format_hm, get_cities, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
+from utils import delete_uploaded_image, format_hm, get_cities, get_city_districts, get_countries, google_maps_url, normalize_place_name, save_uploaded_attachment, save_uploaded_image
 from content_moderation import is_image_explicit
 from chat_moderation import REMOVED_CHAT_CONTENT, blocked_term, remove_trip_message
 import smart_trip
@@ -1134,14 +1134,15 @@ def browse_attractions():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/attractions.html", attractions=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["a.status = 'active'", "a.deleted_at IS NULL"]
@@ -1156,6 +1157,9 @@ def browse_attractions():
         if city_id:
             conditions.append("a.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("a.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -1181,14 +1185,15 @@ def browse_attractions():
         for country in countries:  # 幫每個國家標上所屬大洲，排行榜篩選列的「先選大洲再選國家」要用
             country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor)  # 城市底下目前有景點用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/attractions.html", attractions=attractions, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/attractions/rankings")
@@ -1752,14 +1757,15 @@ def browse_restaurants():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/restaurants.html", restaurants=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["r.status = 'active'", "r.deleted_at IS NULL"]
@@ -1774,6 +1780,9 @@ def browse_restaurants():
         if city_id:
             conditions.append("r.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("r.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -1797,15 +1806,18 @@ def browse_restaurants():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，地區篩選的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor, table="restaurants")  # 城市底下目前有餐廳用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/restaurants.html", restaurants=restaurants, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/restaurants/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看
@@ -1955,14 +1967,15 @@ def browse_accommodations():
     keyword = request.args.get("keyword", "").strip()
     country_id = request.args.get("country_id", "").strip()
     city_id = request.args.get("city_id", "").strip()
+    district = request.args.get("district", "").strip()[:20]
     favorites_only = request.args.get("favorites_only") == "1" and bool(user_id)
 
     connection = _connection_or_home()
     if connection is None:
         return render_template("member/accommodations.html", accommodations=[], countries=[], cities=[],
-                                keyword=keyword, country_id=country_id, city_id=city_id,
+                                keyword=keyword, country_id=country_id, city_id=city_id, district=district,
                                 favorites_only=favorites_only, ranking_preview=[], addable_trips=[],
-                                taiwan_counties=TAIWAN_COUNTIES)
+                                taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts={})
     cursor = connection.cursor(dictionary=True)
     try:
         conditions = ["ac.status = 'active'", "ac.deleted_at IS NULL"]
@@ -1977,6 +1990,9 @@ def browse_accommodations():
         if city_id:
             conditions.append("ac.city_id = %s")
             params.append(city_id)
+        if district:
+            conditions.append("ac.address LIKE %s")  # 行政區沒有獨立欄位，比對地址裡有沒有這個「OO區」字樣
+            params.append(f"%{district}%")
         if favorites_only:
             conditions.append("f.favorite_id IS NOT NULL")
 
@@ -2000,15 +2016,18 @@ def browse_accommodations():
             limit=3,
         )
         countries = get_countries(cursor)
+        for country in countries:  # 幫每個國家標上所屬大洲，地區篩選的「先選大洲再選國家」要用
+            country["continent"] = COUNTRY_CONTINENT.get(normalize_place_name(country["name"]), "其他地區")
         cities = get_cities(cursor)
+        city_districts = get_city_districts(cursor, table="accommodations")  # 城市底下目前有住宿用到的行政區(從地址解析)，地區篩選的最後一層要用
         addable_trips = _addable_trips(cursor, user_id) if user_id else []
     finally:
         cursor.close(); connection.close()
 
     return render_template("member/accommodations.html", accommodations=accommodations, countries=countries, cities=cities,
-                            keyword=keyword, country_id=country_id, city_id=city_id, favorites_only=favorites_only,
+                            keyword=keyword, country_id=country_id, city_id=city_id, district=district, favorites_only=favorites_only,
                             ranking_preview=ranking_preview, addable_trips=addable_trips,
-                            taiwan_counties=TAIWAN_COUNTIES)
+                            taiwan_counties=TAIWAN_COUNTIES, world_continents=WORLD_CONTINENTS, city_districts=city_districts)
 
 
 @member_bp.route("/accommodations/rankings/data")  # 排行榜彈窗用的 AJAX，純公開統計資料，訪客不用登入也能看

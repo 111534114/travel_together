@@ -134,7 +134,6 @@ def list_attractions():  # 定義景點列表頁函式
         "suggested_duration-asc": "a.suggested_duration_minutes ASC",
         "suggested_duration-desc": "a.suggested_duration_minutes DESC",
         "status-asc": "a.status ASC", "status-desc": "a.status DESC",
-        "ai_verified_at-asc": "a.ai_verified_at ASC", "ai_verified_at-desc": "a.ai_verified_at DESC",
     }
     sort = request.args.get("sort", "").strip()
     if sort not in sort_options:
@@ -194,7 +193,7 @@ def list_attractions():  # 定義景點列表頁函式
             f"""
             SELECT a.attraction_id, a.name, a.address, a.latitude, a.longitude, a.ticket_price,
                    a.suggested_duration_minutes, a.image_path, a.status,
-                   a.is_popular, a.ai_verified_at,
+                   a.is_popular,
                    cat.category_name, co.name AS country_name, ci.name AS city_name
             FROM attractions a
             LEFT JOIN categories cat ON cat.category_id = a.category_id

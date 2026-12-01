@@ -86,6 +86,8 @@
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/member-nav.css') }}">
   {% if session.get('user_id') and session.get('role') == 'member' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/member_notifications.css') }}">{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/logout-confirm.css') }}">
+  <script src="{{ url_for('static', filename='js/logout-confirm.js') }}" defer></script>
 </head>
 <body>
   {% set is_member = session.get('user_id') and session.get('role') == 'member' %}

@@ -311,8 +311,10 @@
     .featured-actions form { margin: 0; }
     /* 「一鍵套用」放第一排佔滿，「查看行程」「收藏」並排在下面，卡片變窄也不會亂跳行 */
     .featured-actions > form:has(.primary), .featured-actions > a.primary { order: -1; flex: 1 1 100%; }
-    .featured-actions > form, .featured-actions > .view-button { flex: 1 1 0; }
+    .featured-actions > form { flex: 0 0 auto; }  /* 愛心維持原本大小 */
+    .featured-actions > .view-button:not(.primary) { flex: 1 1 0; min-width: 0; }  /* 「查看行程」把第二排剩下的寬度吃滿，跟上面「一鍵套用」一樣寬 */
     .featured-actions .view-button { width: 100%; text-align: center; white-space: nowrap; }
+    .featured-actions > form:has(.primary) .view-button, .featured-actions > a.primary { width: 100%; }  /* 只有「一鍵套用」佔滿一整排 */
     .featured-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 16px 20px; background: #fff; border: 1px dashed #C6DCDF; border-radius: 8px; color: var(--muted); font-size: 14px; }
     .member-step-heading { margin: 0 0 12px; }
     .member-step-heading h2 { margin: 0; font-size: 22px; }
@@ -404,6 +406,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/price-notice.css') }}">
   <script src="{{ url_for('static', filename='js/price-notice.js') }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/booking-heart.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/logout-confirm.css') }}">
+  <script src="{{ url_for('static', filename='js/logout-confirm.js') }}" defer></script>
 </head>
 <body>
   <div class="member-shell">

@@ -272,6 +272,57 @@ class MergeSameOptionsTests(unittest.TestCase):
         self.assertEqual([(m["lines"][0]["title"], m["also"]) for m in merged], [("A", ["🛋️ 最舒適"]), ("B", [])])
 
 
+class HotelOnlyTests(unittest.TestCase):
+    """只比住宿：伺服器自己挑最便宜和最近兩間。"""
+    HOTELS = {"H1": {"name": "便宜旅館", "price": Decimal("1500"), "latitude": 25.10, "longitude": 121.60},
+              "H2": {"name": "景點旁飯店", "price": Decimal("4000"), "latitude": 25.0330, "longitude": 121.5650},
+              "H3": {"name": "沒有座標", "price": Decimal("2000")}}
+
+    def test_picks_cheapest_and_nearest_to_last_stop(self):
+        options = bc.pick_hotel_options(self.HOTELS, [(25.0340, 121.5645, "台北101")])
+        self.assertEqual([(o["kind"], o["hotel_id"]) for o in options], [("cheapest", "H1"), ("nearest", "H2")])
+        self.assertIn("每日最後一個行程「台北101」", options[1]["reason"])
+
+    def test_several_nights_use_average_distance(self):
+        stops = [(25.0340, 121.5645, "台北101"), (25.0335, 121.5655, "饒河夜市"), (25.11, 121.61, "很遠的地方")]
+        options = bc.pick_hotel_options(self.HOTELS, stops)
+        self.assertEqual(options[1]["hotel_id"], "H2")
+        self.assertIn("平均", options[1]["reason"])
+
+    def test_night_stops_takes_last_located_item_each_day(self):
+        class Cursor:
+            def execute(self, query, params):
+                self.params = params
+            def fetchall(self):
+                return [{"itinerary_date": date(2026, 12, 1), "title": "早上", "latitude": 1, "longitude": 1},
+                        {"itinerary_date": date(2026, 12, 1), "title": "晚上", "latitude": 2, "longitude": 2},
+                        {"itinerary_date": date(2026, 12, 1), "title": "沒座標", "latitude": None, "longitude": None},
+                        {"itinerary_date": date(2026, 12, 2), "title": "第二天", "latitude": 3, "longitude": 3}]
+        cursor = Cursor()
+        self.assertEqual(bc.night_stops(cursor, TRIP), [(2.0, 2.0, "晚上"), (3.0, 3.0, "第二天")])
+        self.assertEqual(cursor.params, (48, date(2026, 12, 1), date(2026, 12, 3)))
+
+    def test_without_stops_uses_hotel_median(self):
+        hotels = dict(self.HOTELS, H4={"name": "市中心", "price": Decimal("3000"), "latitude": 25.05, "longitude": 121.57})
+        options = bc.pick_hotel_options(hotels)
+        self.assertEqual(options[1]["kind"], "nearest")
+        self.assertIn("市中心", options[1]["reason"])
+
+    def test_only_scope_hotel(self):
+        self.assertTrue(bc.hotel_only(["hotel"]))
+        self.assertFalse(bc.hotel_only(["thsr", "hotel"]))
+
+    def test_compare_uses_server_picks_for_hotel_only(self):
+        def fake_agent(system, prompt, tools, **kwargs):
+            owner = tools[0].handler.__self__
+            owner.hotels = dict(self.HOTELS)
+            return {"summary": "查好了", "options": [{"kind": "comfort", "hotel_id": "H3"}]}, []
+        with patch.object(bc, "run_agent", fake_agent):
+            result, _ = bc.compare(TRIP, "", "", 2, ["hotel"], stops=[(25.0340, 121.5645, "台北101")])
+        self.assertEqual([o["kind"] for o in result["options"]], ["cheapest", "nearest"])
+        self.assertEqual(result["options"][1]["label"], "📍 最近")
+
+
 
 if __name__ == "__main__":
     unittest.main()

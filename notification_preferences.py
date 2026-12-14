@@ -6,6 +6,7 @@ from mysql.connector import Error
 NOTIFICATION_CATEGORIES = {
     "trip": {"label": "旅程邀請與成員", "description": "旅程邀請、加入申請與成員異動。"},
     "mention": {"label": "留言提及", "description": "旅伴在留言或聊天室提及你。"},
+    "vote": {"label": "旅伴投票", "description": "旅伴在行程裡發起新的投票（提案投票、偏好行程投票）。"},
     "friend_group": {"label": "交友揪團", "description": "揪團申請、審核與功能解鎖。"},
     "event": {"label": "官方活動公告", "description": "已報名活動的新公告。"},
     "album": {"label": "景點相簿審核", "description": "相簿照片審核結果。"},

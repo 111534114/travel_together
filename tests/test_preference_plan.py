@@ -152,5 +152,115 @@ class ApplyRouteTests(unittest.TestCase):
         connection.commit.assert_not_called()
 
 
+class MyPreferenceTests(unittest.TestCase):
+    """偏好行程只依自己填的偏好：偏好不同的旅伴看到不同推薦。"""
+    def test_only_my_row_is_used(self):
+        with app.test_request_context():
+            from flask import session
+            from blueprints.member import _my_preference_rows
+            session["user_id"] = 2
+            self.assertEqual([row["user_id"] for row in _my_preference_rows(ROWS)], [2])
+            session["user_id"] = 99
+            self.assertEqual(_my_preference_rows(ROWS), [])
+
+    def test_different_preferences_give_different_plans(self):
+        first = trip_preferences.recommend_plan(plan_cursor(), TRIP, ROWS[:1], TRIP["start_date"])
+        second = trip_preferences.recommend_plan(plan_cursor(), TRIP, ROWS[1:], TRIP["start_date"])
+        names = lambda plan: [item["name"] for day in plan["days"] for item in day["items"]]
+        self.assertEqual(names(first)[0], "九份老街")       # 只有第 1 位把九份列為必去
+        self.assertNotEqual(names(first), names(second))
+        self.assertIn("西門町商圈", names(second))          # 第 2 位沒有說不想去西門町
+
+
+class VoteRuleTests(unittest.TestCase):
+    def test_needs_half_of_members_and_more_agree_than_disagree(self):
+        import pref_plan_votes as ppv
+        self.assertEqual(ppv.needed_agrees(4), 2)
+        self.assertEqual(ppv.needed_agrees(3), 2)
+        self.assertTrue(ppv.is_passed({"agree": 2, "disagree": 1}, 4))
+        self.assertFalse(ppv.is_passed({"agree": 2, "disagree": 2}, 4))
+        self.assertFalse(ppv.is_passed({"agree": 1, "disagree": 0}, 4))
+
+    def test_pending_keys_skip_added_and_failed(self):
+        import pref_plan_votes as ppv
+        rows = [{"kind": "attraction", "place_id": 1, "added_at": None, "ended": False, "passed": False},
+                {"kind": "attraction", "place_id": 2, "added_at": "x", "ended": True, "passed": True},
+                {"kind": "restaurant", "place_id": 3, "added_at": None, "ended": True, "passed": False},
+                {"kind": "restaurant", "place_id": 4, "added_at": None, "ended": True, "passed": True}]
+        self.assertEqual(ppv.pending_keys(rows), {"attraction:1", "restaurant:4"})
+
+
+def post_vote(data, trip=TRIP):
+    cursor = MagicMock()
+    cursor.fetchall.side_effect = [ROWS, [{"attraction_id": 7, "restaurant_id": None}],
+                                   [dict(p) for p in ATTRACTIONS], [dict(p) for p in RESTAURANTS], [],
+                                   [{"user_id": 2}, {"user_id": 3}]]  # 最後一個是要通知的其他旅伴
+    cursor.fetchone.side_effect = [{"n": 3}, {"name": "小明"}]
+    cursor.lastrowid = 50
+    connection = MagicMock()
+    connection.cursor.return_value = cursor
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s.update(user_id=1, role="member")
+    with patch("blueprints.member._connection_or_home", return_value=connection), \
+         patch("blueprints.member._member_access", return_value=trip), \
+         patch("pref_plan_votes.table_available", return_value=True), \
+         patch("trip_preferences.load_trip_preferences", side_effect=lambda c, t: c.fetchall()), \
+         patch("blueprints.member.date") as fake_date:
+        fake_date.today.return_value = date(2026, 11, 1)
+        fake_date.side_effect = lambda *a, **k: date(*a, **k)
+        fake_date.fromisoformat = date.fromisoformat
+        client.post("/member/trips/8/preferences/plan/vote", data=data)
+    calls = [c[0] for c in cursor.execute.call_args_list]
+    votes = [params for sql, *rest in calls for params in rest if "INSERT INTO votes" in sql]
+    items = [params for sql, *rest in calls for params in rest if "INSERT INTO pref_plan_vote_items" in sql]
+    post_vote.notices = [params for sql, *rest in calls for params in rest if "INSERT INTO notifications" in sql]
+    return votes, items, connection
+
+
+class VoteRouteTests(unittest.TestCase):
+    def test_viewer_can_start_votes_for_picked_items(self):
+        votes, items, connection = post_vote({"pick": ["attraction:4:2026-12-01", "attraction:999:2026-12-01"], "vote_days": "2"},
+                                             trip={**TRIP, "member_role": "viewer"})
+        self.assertEqual(len(votes), 1)                     # 推薦清單外的 id 不會發起
+        self.assertIn("九份老街", votes[0][2])
+        self.assertEqual(items[0][2:5], ("attraction", 4, date(2026, 12, 1)))
+        connection.commit.assert_called_once()
+        # 通知其他兩位旅伴（不含自己），類型是 vote，連回偏好行程
+        self.assertEqual([n[0] for n in post_vote.notices], [2, 3])
+        self.assertEqual(post_vote.notices[0][2], "vote")
+        self.assertEqual(post_vote.notices[0][3], "小明 發起了新投票")
+        self.assertIn("九份老街", post_vote.notices[0][4])
+        self.assertTrue(post_vote.notices[0][5].endswith("#vote-50"))  # 點通知直接跳到投票卡
+
+    def test_nothing_picked_starts_nothing(self):
+        votes, _, connection = post_vote({})
+        self.assertEqual(votes, [])
+        connection.commit.assert_not_called()
+
+
+class ProposalVoteNoticeTests(unittest.TestCase):
+    """「提案與投票」原本的投票，建立後也通知其他旅伴。"""
+    def test_new_vote_notifies_other_members(self):
+        cursor = MagicMock()
+        cursor.lastrowid = 77
+        cursor.fetchone.return_value = {"name": "小明"}
+        cursor.fetchall.return_value = [{"user_id": 2}]
+        connection = MagicMock()
+        connection.cursor.return_value = cursor
+        client = app.test_client()
+        with client.session_transaction() as s:
+            s.update(user_id=1, role="member")
+        with patch("blueprints.member._connection_or_home", return_value=connection), \
+             patch("blueprints.member._member_access", return_value={**TRIP, "trip_name": "台北三日遊"}):
+            client.post("/member/trips/8/votes", data={"title": "第二天要不要去九份", "deadline_at": "2026-12-20T20:00"})
+        notices = [c[0][1] for c in cursor.execute.call_args_list if "INSERT INTO notifications" in c[0][0]]
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0][0], 2)
+        self.assertIn("第二天要不要去九份", notices[0][4])
+        self.assertTrue(notices[0][5].endswith("#vote-77"))
+        connection.commit.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

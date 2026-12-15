@@ -20,6 +20,7 @@ from accommodation_rankings import fetch_accommodation_rankings
 from nearby_attractions import find_nearby_attractions
 from notification_preferences import NOTIFICATION_CATEGORIES, get_preferences, save_preferences, send_notification
 import trip_preferences
+import pref_plan_votes
 from config import GOOGLE_MAPS_BROWSER_KEY
 from db import get_db_connection
 from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
@@ -2512,14 +2513,20 @@ def trip_detail(trip_id):
             stay_plan, budget_estimate = [], None
         preference_rows = trip_preferences.load_trip_preferences(cursor, trip_id)
         my_preference, my_preference_source = trip_preferences.my_form_values(cursor, preference_rows, session["user_id"])
-        try:
-            preference_plan = trip_preferences.recommend_plan(cursor, trip, preference_rows, _pref_plan_start(trip))
+        try:  # 偏好行程只依「我自己」填的偏好排，所以每個旅伴看到的推薦不一樣
+            preference_plan = trip_preferences.recommend_plan(cursor, trip, _my_preference_rows(preference_rows), _pref_plan_start(trip))
         except Exception as error:  # 推薦失敗不影響行程頁其他區塊
             print("偏好推薦行程失敗：", error)
             preference_plan = None
+        plan_votes = []
+        try:
+            if pref_plan_votes.table_available(cursor):
+                plan_votes = pref_plan_votes.load(cursor, trip_id, len(members))
+        except Exception as error:  # 投票清單讀不到不影響行程頁其他區塊
+            print("偏好行程投票讀取失敗：", error)
     finally:
         cursor.close(); connection.close()
-    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_zero_decimal=sorted(ledger.ZERO_DECIMAL_CURRENCIES), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, preference_plan=preference_plan, google_maps_browser_key=GOOGLE_MAPS_BROWSER_KEY, trip_dates=[trip["start_date"] + timedelta(days=i) for i in range(min(366, (trip["end_date"] - trip["start_date"]).days + 1))], return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
+    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_zero_decimal=sorted(ledger.ZERO_DECIMAL_CURRENCIES), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, preference_plan=preference_plan, plan_votes=plan_votes, plan_vote_pending=pref_plan_votes.pending_keys(plan_votes), plan_vote_needed=pref_plan_votes.needed_agrees(len(members)), plan_vote_days=pref_plan_votes.VOTE_DAYS, google_maps_browser_key=GOOGLE_MAPS_BROWSER_KEY, trip_dates=[trip["start_date"] + timedelta(days=i) for i in range(min(366, (trip["end_date"] - trip["start_date"]).days + 1))], return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
 
 
 @member_bp.route("/trips/<int:trip_id>/export/excel")
@@ -2833,6 +2840,77 @@ def _set_map_find(it, city_name=None):
         it["map_find"] = f"{title} {address or city_name}"[:200]
 
 
+def _notify_new_vote(cursor, trip, titles, target_url):
+    """發起投票後通知其他旅伴（一次發起好幾個也只發一則）；通知失敗不影響投票本身。"""
+    try:
+        cursor.execute("SELECT COALESCE(nickname, full_name) AS name FROM users WHERE user_id=%s", (session["user_id"],))
+        starter = (cursor.fetchone() or {}).get("name") or "旅伴"
+        cursor.execute("SELECT user_id FROM trip_members WHERE trip_id=%s AND join_status='accepted' AND user_id<>%s",
+                       (trip["trip_id"], session["user_id"]))
+        receivers = [row["user_id"] for row in cursor.fetchall()]
+        shown = "、".join(titles[:3]) + (f" 等 {len(titles)} 個" if len(titles) > 3 else "")
+        title = f"{starter} 發起了 {len(titles)} 個投票" if len(titles) > 1 else f"{starter} 發起了新投票"
+        message = f"「{trip.get('trip_name') or '行程'}」：{shown}，快去投票吧！"
+        for user_id in receivers:
+            send_notification(cursor, user_id, "vote", "vote", title[:150], message[:500], target_url, trip_id=trip["trip_id"])
+    except Exception:
+        current_app.logger.exception("投票通知失敗 trip_id=%s", trip.get("trip_id"))
+
+
+def _accepted_member_count(cursor, trip_id):
+    cursor.execute("SELECT COUNT(*) AS n FROM trip_members WHERE trip_id=%s AND join_status='accepted'", (trip_id,))
+    return int((cursor.fetchone() or {}).get("n") or 1)
+
+
+def _my_preference_rows(rows):
+    """偏好行程只用目前登入者自己的偏好。"""
+    return [row for row in rows or [] if row["user_id"] == session["user_id"]]
+
+
+def _picked_plan_days(plan, trip, form):
+    """從推薦清單裡找出勾選的項目（pick＝類型:地點id:日期）；沒有勾選時可用 day 選整天。
+    只接受推薦清單裡真的有的項目，不信任瀏覽器送來的內容。回傳 [{"date": 要加到哪天, "items": [...]}]。"""
+    picks = set(form.getlist("pick"))
+    wanted_day = form.get("day", "")
+    days = []
+    for day in (plan or {}).get("days", []):
+        if picks:
+            items = [item for item in day["items"] if f"{item['kind']}:{item['place_id']}:{day['date'].isoformat()}" in picks]
+        else:
+            items = day["items"] if day["date"].isoformat() == wanted_day else []
+        if items:
+            # 使用者可以改「加到哪一天」；只接受行程日期內的日子，不合法就用推薦的那天
+            target = day["date"]
+            try:
+                chosen = date.fromisoformat(form.get(f"target-{day['date'].isoformat()}", ""))
+                if trip["start_date"] <= chosen <= trip["end_date"]:
+                    target = chosen
+            except ValueError:
+                pass
+            days.append({"date": target, "items": items})
+    return days
+
+
+def _insert_plan_items(cursor, trip_id, days):
+    """把推薦項目依序接在那一天原本的行程後面。回傳加了幾個。"""
+    added, next_order = 0, {}
+    for day in days:
+        if day["date"] not in next_order:  # 兩個推薦天加到同一天時，接著排下去
+            cursor.execute("SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM itineraries WHERE trip_id=%s AND itinerary_date=%s", (trip_id, day["date"]))
+            next_order[day["date"]] = cursor.fetchone()["next_order"]
+        order = next_order[day["date"]]
+        for item in day["items"]:
+            link_column = "attraction_id" if item["kind"] == "attraction" else "restaurant_id"
+            cursor.execute(f"""
+                INSERT INTO itineraries (trip_id,created_by,itinerary_date,item_type,title,start_time,address,notes,{link_column},sort_order)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, (trip_id, session["user_id"], day["date"], item["kind"], item["name"][:150], item.get("time") or None,
+                  (item.get("address") or None) and item["address"][:255], item.get("reason") or None, item["place_id"], order))
+            order += 1; added += 1
+        next_order[day["date"]] = order
+    return added
+
+
 def _pref_plan_start(trip):
     """偏好行程從哪天開始排：行程還沒開始就從第一天，已經開始就從今天（不超過最後一天）。"""
     return min(max(trip["start_date"], date.today()), trip["end_date"])
@@ -2854,49 +2932,100 @@ def apply_preference_plan(trip_id):
         if not _can_edit(trip):
             flash("只有建立者或共同編輯者可以把推薦行程加入每日行程。", "error"); return back
         rows = trip_preferences.load_trip_preferences(cursor, trip_id)
-        plan = trip_preferences.recommend_plan(cursor, trip, rows, _pref_plan_start(trip))
-        picks = set(request.form.getlist("pick"))
-        wanted_day = request.form.get("day", "")
-        if not picks and not wanted_day:
+        plan = trip_preferences.recommend_plan(cursor, trip, _my_preference_rows(rows), _pref_plan_start(trip))
+        if not request.form.getlist("pick") and not request.form.get("day"):
             flash("請先勾選想加入的項目。", "error"); return back
-        days = []
-        for day in (plan or {}).get("days", []):
-            if picks:
-                items = [item for item in day["items"] if f"{item['kind']}:{item['place_id']}:{day['date'].isoformat()}" in picks]
-            else:
-                items = day["items"] if day["date"].isoformat() == wanted_day else []
-            if items:
-                # 使用者可以改「加到哪一天」；只接受行程日期內的日子，不合法就用推薦的那天
-                target = day["date"]
-                try:
-                    chosen = date.fromisoformat(request.form.get(f"target-{day['date'].isoformat()}", ""))
-                    if trip["start_date"] <= chosen <= trip["end_date"]:
-                        target = chosen
-                except ValueError:
-                    pass
-                days.append({"date": target, "items": items})
+        days = _picked_plan_days(plan, trip, request.form)
         if not days:
             flash("勾選的項目已經不在推薦清單裡（可能已經加過了），請重新整理再選一次。", "error"); return back
-        added, next_order = 0, {}
-        for day in days:
-            if day["date"] not in next_order:  # 兩個推薦天加到同一天時，接著排下去
-                cursor.execute("SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM itineraries WHERE trip_id=%s AND itinerary_date=%s", (trip_id, day["date"]))
-                next_order[day["date"]] = cursor.fetchone()["next_order"]
-            order = next_order[day["date"]]
-            for item in day["items"]:
-                link_column = "attraction_id" if item["kind"] == "attraction" else "restaurant_id"
-                cursor.execute(f"""
-                    INSERT INTO itineraries (trip_id,created_by,itinerary_date,item_type,title,start_time,address,notes,{link_column},sort_order)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                """, (trip_id, session["user_id"], day["date"], item["kind"], item["name"][:150], item["time"],
-                      (item.get("address") or None) and item["address"][:255], item.get("reason") or None, item["place_id"], order))
-                order += 1; added += 1
-            next_order[day["date"]] = order
+        added = _insert_plan_items(cursor, trip_id, days)
         connection.commit()
         flash(f"已把依旅伴偏好推薦的 {added} 個項目加入每日行程（{'、'.join(sorted({d['date'].strftime('%m/%d') for d in days}))}）。", "success")
     except Exception:
         connection.rollback()
         current_app.logger.exception("加入偏好推薦行程失敗 trip_id=%s", trip_id)
+        flash("加入行程失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
+
+
+@member_bp.route("/trips/<int:trip_id>/preferences/plan/vote", methods=["POST"])
+@login_required("member")
+def vote_preference_plan(trip_id):
+    """把「偏好行程」勾選的項目發起投票（每個地點一個贊成／反對投票），所有旅伴都可以發起。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id, side="prefplan") + "#itinerary")
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("找不到這個行程。", "error"); return redirect(url_for("member.dashboard"))
+        if not pref_plan_votes.table_available(cursor):
+            flash("投票功能的資料表還沒建立，請聯絡系統管理員。", "error"); return back
+        if not request.form.getlist("pick"):
+            flash("請先勾選想讓大家投票的項目。", "error"); return back
+        rows = trip_preferences.load_trip_preferences(cursor, trip_id)
+        plan = trip_preferences.recommend_plan(cursor, trip, _my_preference_rows(rows), _pref_plan_start(trip))
+        pending = pref_plan_votes.pending_keys(pref_plan_votes.load(cursor, trip_id, _accepted_member_count(cursor, trip_id)))
+        items = [dict(item, date=day["date"]) for day in _picked_plan_days(plan, trip, request.form) for item in day["items"]
+                 if f"{item['kind']}:{item['place_id']}" not in pending]  # 已經在投票中的地點不重複發起
+        if not items:
+            flash("勾選的項目已經在投票中，或已經不在推薦清單裡，請重新整理再選一次。", "error"); return back
+        try:
+            days_open = int(request.form.get("vote_days", "1"))
+        except ValueError:
+            days_open = 1
+        vote_ids = pref_plan_votes.create_votes(cursor, trip_id, session["user_id"], items, days_open)
+        created = len(vote_ids)
+        # 點通知直接跳到（第一個）投票卡，可以馬上投票
+        _notify_new_vote(cursor, trip, [item["name"] for item in items],
+                         url_for("member.trip_detail", trip_id=trip_id, _anchor=f"vote-{vote_ids[0]}"))
+        connection.commit()
+        flash(f"已發起 {created} 個投票，旅伴可以在下方「投票中的推薦」或「提案與投票」投票；通過後再加入每日行程。", "success")
+    except Exception:
+        connection.rollback()
+        current_app.logger.exception("偏好行程發起投票失敗 trip_id=%s", trip_id)
+        flash("發起投票失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
+
+
+@member_bp.route("/trips/<int:trip_id>/preferences/plan/vote/apply", methods=["POST"])
+@login_required("member")
+def apply_voted_preference_plan(trip_id):
+    """把投票通過（還沒加入）的推薦項目加入每日行程。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id, side="prefplan") + "#itinerary")
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("找不到這個行程。", "error"); return redirect(url_for("member.dashboard"))
+        if not _can_edit(trip):
+            flash("只有建立者或共同編輯者可以把投票通過的項目加入每日行程。", "error"); return back
+        if not pref_plan_votes.table_available(cursor):
+            flash("投票功能的資料表還沒建立，請聯絡系統管理員。", "error"); return back
+        passed = [row for row in pref_plan_votes.load(cursor, trip_id, _accepted_member_count(cursor, trip_id))
+                  if row["passed"] and not row["added_at"]]
+        if not passed:
+            flash("目前沒有投票通過、還沒加入的項目。", "error"); return back
+        days = {}
+        for row in passed:
+            start = row["start_time"] if row["start_time"] and trip["start_date"] <= row["plan_date"] <= trip["end_date"] else None
+            target = row["plan_date"] if trip["start_date"] <= row["plan_date"] <= trip["end_date"] else trip["start_date"]
+            days.setdefault(target, []).append({"kind": row["kind"], "place_id": row["place_id"], "name": row["name"],
+                                                "time": start, "address": row["address"], "reason": row["reason"]})
+        added = _insert_plan_items(cursor, trip_id, [{"date": day, "items": items} for day, items in sorted(days.items())])
+        pref_plan_votes.mark_added(cursor, [row["vote_id"] for row in passed])
+        connection.commit()
+        flash(f"已把投票通過的 {added} 個項目加入每日行程（{'、'.join(day.strftime('%m/%d') for day in sorted(days))}）。", "success")
+    except Exception:
+        connection.rollback()
+        current_app.logger.exception("加入投票通過的偏好行程失敗 trip_id=%s", trip_id)
         flash("加入行程失敗，請再試一次。", "error")
     finally:
         cursor.close(); connection.close()
@@ -4081,6 +4210,8 @@ def add_vote(trip_id):
                     cursor.execute("INSERT INTO vote_options (vote_id,option_text,sort_order) VALUES (%s,%s,%s)", (vote_id, text, idx))
             if proposal_id:
                 cursor.execute("UPDATE proposals SET status='voting' WHERE proposal_id=%s", (proposal_id,))
+            _notify_new_vote(cursor, trip, [title],
+                             url_for("member.trip_detail", trip_id=trip_id, _anchor=f"vote-{vote_id}"))
             connection.commit()
             flash("投票已建立。", "success")
     except Exception:

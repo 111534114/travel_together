@@ -2,7 +2,7 @@
 
 使用者填出發地(必填)、可以再補一句要求；日期、目的地、人數、預算從行程帶入。
 AI Agent 自己決定要查什麼(出國：機票＋飯店；台灣國內：高鐵／台鐵＋飯店)，再從查到的結果挑出
-💰 最便宜／⚖️ 最划算／🛋️ 最舒適 三個組合。
+💰 最便宜／⚖️ 最划算／🛋️ 最舒適 三個組合。只比住宿時改成 💰 最便宜／📍 最近 兩間，由伺服器自己挑。
 
 價錢一定是真的：AI 只能用「結果編號」挑選，每個價錢、總價都由伺服器用實際查到的資料自己算。
 付費查詢(SerpApi 機票、飯店)一次比價最多 MAX_PAID_SEARCHES 次；火車用政府 TDX 資料(免費)，另外限制次數。
@@ -32,7 +32,7 @@ MAX_HOTEL_NIGHTS_TO_ADD = 30
 STALE_MINUTES = 6
 SHOW_LATEST = 3
 TABLE_MISSING_MESSAGE = "比價的資料表還沒建立，請系統管理員執行 database/migrate_1126_booking_compare.sql"
-KIND_LABELS = {"cheapest": "💰 最便宜", "balanced": "⚖️ 最划算", "comfort": "🛋️ 最舒適"}
+KIND_LABELS = {"cheapest": "💰 最便宜", "balanced": "⚖️ 最划算", "comfort": "🛋️ 最舒適", "nearest": "📍 最近"}
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS trip_booking_compares (
@@ -128,12 +128,92 @@ def latest(cursor, trip_id, limit=SHOW_LATEST):
             row["status"], row["error_message"] = "failed", "比價花太久沒有完成，請再試一次"
         row["result"] = json.loads(row["result_json"]) if row.get("result_json") else None
         if row["result"] and row["result"].get("options"):
-            row["result"]["options"] = merge_same_options(row["result"]["options"])
+            options = row["result"]["options"]
+            if hotel_only(row["result"].get("scope")):  # 舊的只比住宿結果也只顯示最便宜／最近
+                options = [o for o in options if o.get("kind") in ("cheapest", "nearest")]
+            row["result"]["options"] = merge_same_options(options)
         rows.append(row)
     return rows
 
 
 # ---------- 小工具 ----------
+
+def hotel_only(scope):
+    return list(scope or []) == ["hotel"]
+
+
+NIGHT_STOPS_SQL = """
+SELECT i.itinerary_date, i.title, {lat} AS latitude, {lng} AS longitude
+FROM itineraries i
+LEFT JOIN attractions a ON a.attraction_id = i.attraction_id
+{restaurant_join}
+WHERE i.trip_id=%s AND i.itinerary_date >= %s AND i.itinerary_date < %s
+  AND i.item_type NOT IN ('accommodation', 'transport')
+ORDER BY i.itinerary_date, i.sort_order, i.start_time
+"""
+
+
+def night_stops(cursor, trip):
+    """每一晚住宿前「當天最後一個行程」的位置：[(緯度, 經度, 行程名稱), ...]。
+    最後一天(退房那天)不用住，所以不算。當天最後一個行程沒有座標時，往前找最後一個有座標的。"""
+    queries = [  # 餐廳的經緯度欄位是後來才加的(migrate_1021)，沒有這個欄位就只用景點
+        NIGHT_STOPS_SQL.format(lat="COALESCE(a.latitude, r.latitude)", lng="COALESCE(a.longitude, r.longitude)",
+                               restaurant_join="LEFT JOIN restaurants r ON r.restaurant_id = i.restaurant_id"),
+        NIGHT_STOPS_SQL.format(lat="a.latitude", lng="a.longitude", restaurant_join=""),
+    ]
+    rows = None
+    for query in queries:
+        try:
+            cursor.execute(query, (trip["trip_id"], _date(trip["start_date"]), _date(trip["end_date"])))
+            rows = cursor.fetchall()
+            break
+        except Exception as error:
+            print("讀取每日最後行程位置失敗：", error)
+    last_by_day = {}
+    for row in rows or []:
+        if row.get("latitude") is not None and row.get("longitude") is not None:
+            last_by_day[row["itinerary_date"]] = (float(row["latitude"]), float(row["longitude"]), row.get("title") or "")
+    return [last_by_day[day] for day in sorted(last_by_day)]
+
+
+def _km(a, b):
+    lat1, lng1, lat2, lng2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def _coords(hotel):
+    lat = _money(hotel.get("latitude") or (hotel.get("detail") or {}).get("latitude"))
+    lng = _money(hotel.get("longitude") or (hotel.get("detail") or {}).get("longitude"))
+    return (lat, lng) if lat is not None and lng is not None else None
+
+
+def pick_hotel_options(hotels, stops=None):
+    """只比住宿：伺服器自己挑每晚最便宜、和離「每日最後一個行程」最近的飯店。
+    stops 是每晚的最後行程位置(night_stops)，有好幾晚就挑平均距離最短的一間。
+    行程還沒有排(或沒有座標)時，用查到的飯店位置中位數當作市中心。回傳給 build_options 用的方案清單。"""
+    priced = {key: hotel for key, hotel in (hotels or {}).items() if _money(hotel.get("price")) is not None}
+    if not priced:
+        return []
+    cheapest = min(priced, key=lambda key: _money(priced[key]["price"]))
+    options = [{"kind": "cheapest", "hotel_id": cheapest, "reason": "查到的住宿裡每晚最便宜"}]
+    located = {key: _coords(hotel) for key, hotel in priced.items() if _coords(hotel)}
+    if not located:
+        return options
+    points = [(stop[0], stop[1]) for stop in stops or []]
+    if points:
+        titles = list(dict.fromkeys(stop[2] for stop in stops if len(stop) > 2 and stop[2]))
+        where = (f"每日最後一個行程「{'、'.join(titles[:2])}{'等' if len(titles) > 2 else ''}」"
+                 + ("平均" if len(points) > 1 else ""))
+    else:
+        lats, lngs = sorted(c[0] for c in located.values()), sorted(c[1] for c in located.values())
+        points, where = [(lats[len(lats) // 2], lngs[len(lngs) // 2])], "市中心(行程還沒排地點，依查到的住宿分布估計)"
+    distance = {key: sum(_km(coords, point) for point in points) / len(points) for key, coords in located.items()}
+    nearest = min(distance, key=distance.get)
+    options.append({"kind": "nearest", "hotel_id": nearest,
+                    "reason": f"離{where}約 {distance[nearest]:.1f} 公里，是查到的住宿裡最近的"})
+    return options
+
 
 def is_domestic(trip):
     return (trip.get("country") or "").replace("臺", "台") in ("台灣", "中華民國", "Taiwan")
@@ -420,23 +500,34 @@ def merge_same_options(options):
 
 # ---------- 執行一次比價 ----------
 
-def compare(trip, origin, request_text, people, scope=None):
-    """真正去查、請 AI 挑選。回傳 (結果 dict, 工具紀錄)。AI 失敗丟出 AIUnavailable。"""
+def compare(trip, origin, request_text, people, scope=None, stops=None):
+    """真正去查、請 AI 挑選。回傳 (結果 dict, 工具紀錄)。AI 失敗丟出 AIUnavailable。
+    只比住宿時，方案由伺服器挑最便宜和最近(stops 是每日最後一個行程的位置)兩間。"""
     scope = clean_scope(scope, trip)
+    only_hotel = hotel_only(scope)
+    stop_titles = list(dict.fromkeys(stop[2] for stop in stops or [] if len(stop) > 2 and stop[2]))[:5]
+    hotel_hint = ""
+    if only_hotel:
+        hotel_hint = "\n只比住宿：伺服器會自己挑「最便宜」和「最近」兩間，你只要查飯店並寫 summary(不要提三個方案)，options 回傳 [] 即可。"
+        if stop_titles:
+            hotel_hint += (f"「最近」是指離每天最後一個行程最近，這幾天最後的行程是：{'、'.join(stop_titles)}。"
+                           "查飯店時 area 請用這附近的區域。")
     tools = CompareTools(trip, origin, people, scope)
     scope_text = "、".join(SCOPE_LABELS[key][2:] for key in scope)
     prompt = (
         f"<trip>\n目的地：{trip.get('country')} {trip.get('city')}（{'台灣國內' if is_domestic(trip) else '出國'}）\n"
         f"出發地：{origin or '（只比住宿，不用出發地）'}\n日期：{trip['start_date']} 出發，{trip['end_date']} 回來（{max(0, (tools.end - tools.start).days)} 晚）\n"
         f"人數：{people}\n總預算(新臺幣)：{budget_in_twd(trip) or '未填'}\n</trip>\n"
-        f"<scope>使用者只要比：{scope_text}。只能查這幾項，其他的不要查、也不要放進方案。</scope>\n"
+        f"<scope>使用者只要比：{scope_text}。只能查這幾項，其他的不要查、也不要放進方案。"
+        + hotel_hint + "</scope>\n"
         f"<request>{request_text or '沒有特別要求'}</request>"
     )
     answer, trace = run_agent(SYSTEM_PROMPT, prompt, tools.tools(), max_turns=5, timeout=45)
-    options, rejected = build_options(tools, trip, answer.get("options"))
+    raw_options = pick_hotel_options(tools.hotels, stops) if only_hotel else answer.get("options")
+    options, rejected = build_options(tools, trip, raw_options)
     duplicated = len(options) - len(merge_same_options(options))
     options = merge_same_options(options)
-    if duplicated and "hotel" in scope and len(tools.hotels) < 3:
+    if duplicated and "hotel" in scope and len(tools.hotels) < (2 if only_hotel else 3):
         nights = max(0, (tools.end - tools.start).days)
         rejected.append(f"這次只查到 {len(tools.hotels)} 間有報價的飯店"
                         + (f"（連住 {nights} 晚能給報價的飯店比較少）" if nights >= 7 else "")
@@ -462,7 +553,8 @@ def _run_in_background(compare_id, trip, origin, request_text, people, scope=Non
     cursor = connection.cursor(dictionary=True)
     try:
         try:
-            result, trace = compare(trip, origin, request_text, people, scope)
+            stops = night_stops(cursor, trip) if hotel_only(clean_scope(scope, trip)) else None
+            result, trace = compare(trip, origin, request_text, people, scope, stops)
             cursor.execute(
                 "UPDATE trip_booking_compares SET status='done', result_json=%s, trace_json=%s WHERE compare_id=%s",
                 (json.dumps(result, ensure_ascii=False, default=str),

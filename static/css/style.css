@@ -5483,6 +5483,7 @@ html { scroll-behavior: smooth; }
 .bc-option.kind-cheapest { border-top: 4px solid #2f8f5b; }
 .bc-option.kind-balanced { border-top: 4px solid #0f7c8c; }
 .bc-option.kind-comfort { border-top: 4px solid #b07a1a; }
+.bc-option.kind-nearest { border-top: 4px solid #3b6fd8; }
 .bc-option h4 { margin: 0; font-size: 16px; }
 .bc-reason { margin: 4px 0 6px; color: #5E6B6D; font-size: 13px; }
 .bc-option ul { flex: 1; margin: 0; padding: 0; list-style: none; }
@@ -6016,3 +6017,25 @@ body.itinerary-saving { cursor: progress; }
 /* 比價：內容一樣的方案合併成一張卡片 */
 .bc-also { margin-left: 6px; color: #566B6E; font-size: 13px; font-weight: 700; }
 .bc-also-note { margin: 2px 0 6px; padding: 6px 10px; color: #8A4B00; background: #FFF6E6; border-radius: 8px; font-size: 12.5px; }
+
+/* 偏好行程「加入前投票」：投票中的地點、投票清單 */
+.pref-plan-item.is-voting { opacity: .7; }
+.pref-plan-voting-tag { width: 20px; text-align: center; }
+.pref-plan-submit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pref-plan-submit .pref-plan-apply-all { order: -1; margin-top: 8px; }
+.pref-plan-direct { margin-left: auto; }
+.pref-plan-vote-days { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; }
+.pref-plan-vote-days select { padding: 6px 8px; border-radius: 8px; border: 1px solid #cfdfe3; }
+.pref-plan-votes { margin-top: 18px; padding-top: 14px; border-top: 1px dashed #d7e3e6; }
+.pref-plan-votes-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.pref-plan-votes-head h4 { margin: 0; }
+.pref-plan-votes-head .muted { font-size: .85rem; }
+.pref-plan-votes ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.pref-plan-vote { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #f6fafb; }
+.pref-plan-vote.is-passed { background: #e9f7ef; }
+.pref-plan-vote.is-done { opacity: .6; }
+.pref-plan-vote-name { display: grid; min-width: 0; }
+.pref-plan-vote-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pref-plan-vote-name small { color: #6b7a80; }
+.pref-plan-vote-count { font-size: .9rem; white-space: nowrap; }
+.pref-plan-vote-state { font-size: .9rem; font-weight: 600; white-space: nowrap; }

@@ -341,6 +341,7 @@
 
 <section id="itinerary" class="panel card" data-tab-panel="itinerary">
     <div class="panel-head"><h2>🗓️ 每日行程</h2></div>
+    {% if trip.low_carbon_summary %}<p>低碳移動參考：步行／自行車約 {{ trip.low_carbon_summary.distance_km }} 公里；與同距離單人開車相比，約少 {{ trip.low_carbon_summary.avoided_car_kg }} 公斤二氧化碳。</p><small>依預估移動時間與固定速度粗估，非導航距離或正式碳盤查；未計大眾運輸及繞路。</small>{% endif %}
     <div class="day-tabs" id="dayTabs">
         {% for day in days %}
         <button class="day-tab{{ ' is-active' if loop.first }}" type="button" data-day-index="{{ loop.index0 }}">DAY{{ day.day_number }}<small>{{ day.date }}</small></button>

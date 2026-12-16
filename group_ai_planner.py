@@ -15,6 +15,7 @@ from config import ANTHROPIC_API_KEY, GEMINI_API_KEY
 MODEL = "claude-haiku-4-5-20251001"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 ITEM_TYPES = {"attraction", "restaurant", "accommodation", "transport", "shopping", "meeting", "free_time", "other"}
+TRANSPORT_METHODS = {"步行", "腳踏車", "自行車", "YouBike", "公車", "捷運／地鐵", "火車", "高鐵", "客運", "開車", "計程車", "飛機", "船"}
 
 
 def normalize_plan(payload, start_date, end_date):
@@ -46,19 +47,28 @@ def normalize_plan(payload, start_date, end_date):
         if cost and entry.get("cost_currency"):
             cost = currency_rates.convert(cost, str(entry["cost_currency"])) or 0.0
         cost = min(cost, 10_000_000)
+        method = str(entry.get("transport_method") or "").strip()
+        if method not in TRANSPORT_METHODS:
+            method = ""
+        try:
+            minutes = int(entry.get("transport_minutes") or 0)
+        except (TypeError, ValueError):
+            minutes = 0
+        minutes = minutes if method and 0 < minutes <= 240 else 0
         items.append({
             "date": item_date.isoformat(), "type": item_type, "title": title,
             "start_time": start_time or None,
             "address": str(entry.get("address") or "").strip()[:255] or None,
             "estimated_cost": round(cost),
             "notes": str(entry.get("notes") or "").strip()[:1000] or None,
+            "transport_method": method or None, "transport_minutes": minutes,
         })
     if not items:
         raise ValueError("AI 草稿沒有可儲存的每日項目，請調整需求後重試。")
     return {"summary": str(payload.get("summary") or "").strip()[:1000], "items": items}
 
 
-def generate_plan(user_request, country, city, start_date, end_date, people_count, budget):
+def generate_plan(user_request, country, city, start_date, end_date, people_count, budget, low_carbon=False):
     if not (GEMINI_API_KEY or ANTHROPIC_API_KEY):
         raise RuntimeError("尚未設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY，暫時無法使用 AI 規劃。")
     prompt = (
@@ -66,7 +76,9 @@ def generate_plan(user_request, country, city, start_date, end_date, people_coun
         "格式：{\"summary\":\"...\",\"items\":[{\"date\":\"YYYY-MM-DD\","
         "\"type\":\"attraction|restaurant|accommodation|transport|shopping|meeting|free_time|other\","
         "\"title\":\"...\",\"start_time\":\"HH:MM 或空字串\",\"address\":\"...\","
-        "\"estimated_cost\":6500,\"cost_currency\":\"JPY\",\"notes\":\"...\"}]}。"
+        "\"estimated_cost\":6500,\"cost_currency\":\"JPY\",\"notes\":\"...\","
+        "\"transport_method\":\"步行|腳踏車|公車|捷運／地鐵|火車|開車或空字串\","
+        "\"transport_minutes\":15}]}。"
         "每一天安排景點、交通與住宿建議（當天往返可不排住宿），最多 35 筆。"
         f"estimated_cost 必填：這一項「全部 {people_count} 人合計」的參考花費，用當地幣別的數字（不要自己換算匯率），"
         "cost_currency 填該幣別的 ISO 代碼（日本 JPY、韓國 KRW、台灣 TWD、美國 USD、歐元區 EUR…），系統會自動換算成新臺幣；"
@@ -74,6 +86,10 @@ def generate_plan(user_request, country, city, start_date, end_date, people_coun
         "真的免費（例如免門票的寺廟、公園、自由散步）才填 0。"
         "這是行前預算參考，不是即時報價，請在 notes 簡短寫出估算依據（例如「門票約 ¥2,000／人」）。"
         "不要捏造即時班次、空房或宣稱已訂位；不確定的內容在 notes 標示須自行查證。"
+        "每個移動項目請填交通方式與到下一站的預估移動分鐘數；沒有移動則留空和 0。"
+        + ("本次選擇低碳優先：同一天的景點盡量安排在相近區域，優先步行、腳踏車和大眾運輸；"
+           "僅在合理可行時推薦，長距離或不安全路段不要強迫步行或騎車。"
+           "在 notes 簡短說明交通建議，標示路線與時間仍需查證。" if low_carbon else "") +
         "summary 欄位只需要一兩句話描述這趟行程的主題與亮點（例如城市、天數、風格），"
         "不要提到日期或天數是怎麼決定的、是否跟旅客原本的要求一致——這個日期範圍是系統另外計算好的，"
         "不一定是旅客原文裡寫的日期，你看不出兩者差異的原因，不要臆測或在 summary 裡解釋，系統會另外告知旅客。"

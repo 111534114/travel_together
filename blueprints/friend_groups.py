@@ -2585,7 +2585,10 @@ def ai_plan():
             """)
             if not cursor.fetchone()["table_count"]:
                 raise ValueError("AI 草稿資料表尚未建立，請先執行 database/migrate_1102_group_features.sql。")
-            plan = generate_plan(user_request, country, city, start_date, end_date, people_count, budget)
+            low_carbon = form_values.get("planning_mode") == "low_carbon"
+            plan = generate_plan(user_request, country, city, start_date, end_date, people_count, budget,
+                                 low_carbon=low_carbon)
+            plan["planning_mode"] = "low_carbon" if low_carbon else "standard"
             cursor.execute("""
                 INSERT INTO friend_group_ai_drafts
                   (user_id,country_id,city_id,start_date,end_date,people_count,budget,user_request,draft_json)
@@ -2665,10 +2668,11 @@ def save_ai_plan(draft_id):
         for sort_order, item in enumerate(plan["items"], 1):
             cursor.execute("""
                 INSERT INTO itineraries
-                  (trip_id,created_by,itinerary_date,item_type,title,start_time,address,estimated_cost,notes,sort_order)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                  (trip_id,created_by,itinerary_date,item_type,title,start_time,address,estimated_cost,notes,transport_method,transport_minutes,sort_order)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """, (trip_id, session["user_id"], item["date"], item["type"], item["title"],
-                  item["start_time"], item["address"], item["estimated_cost"], item["notes"], sort_order))
+                  item["start_time"], item["address"], item["estimated_cost"], item["notes"],
+                  item["transport_method"], item["transport_minutes"], sort_order))
         cursor.execute("UPDATE friend_group_ai_drafts SET consumed_at=NOW() WHERE draft_id=%s", (draft_id,))
         connection.commit()
         flash("行程已存為私人行程。請逐項確認交通、住宿、價格與時間。", "success")

@@ -48,6 +48,20 @@
       <label>結束日期（最多 7 天）<input type="date" name="end_date" value="{{ form_values.get('end_date', '') }}"></label>
       <label>人數 *<input type="number" name="people_count" min="1" max="30" value="{{ form_values.get('people_count', '2') }}" required></label>
       <label>總預算參考（新臺幣）<input type="number" name="budget" min="0" value="{{ form_values.get('budget', '0') }}"></label>
+      <fieldset class="span-2 ai-planning-mode">
+        <legend>規劃方式</legend>
+        <div class="ai-planning-options">
+          <label class="ai-planning-option">
+            <input type="radio" name="planning_mode" value="standard" {% if form_values.get('planning_mode', 'standard') != 'low_carbon' %}checked{% endif %}>
+            <span><strong>一般規劃</strong><small>依旅行需求安排景點與每日行程</small></span>
+          </label>
+          <label class="ai-planning-option">
+            <input type="radio" name="planning_mode" value="low_carbon" {% if form_values.get('planning_mode') == 'low_carbon' %}checked{% endif %}>
+            <span><strong>低碳優先</strong><small>鄰近景點、步行、騎車與大眾運輸優先</small></span>
+          </label>
+        </div>
+        <small class="ai-planning-note">交通路線與預估時間仍需自行核對。</small>
+      </fieldset>
       <label class="span-2">旅行需求 *<textarea id="aiRequest" name="user_request" maxlength="1000" required rows="4" placeholder="例如：想去台北三天，喜歡古蹟、夜市與大眾運輸，住宿不要太貴">{{ form_values.get('user_request', '') }}</textarea></label>
       <div class="span-2 ai-voice-row">
         <button type="button" class="member-btn outline small" data-voice-target="aiRequest" data-voice-status="aiVoiceStatus" aria-pressed="false">🎤 語音輸入</button>
@@ -65,6 +79,7 @@
   <div class="panel ai-draft-preview">
     <h2>行程草稿預覽</h2>
     <p class="ai-draft-summary">{{ draft.plan.summary }}</p>
+    {% if draft.plan.planning_mode == 'low_carbon' %}<p class="form-hint">低碳優先草稿・移動方式和時間是建議，請依實際路況調整。</p>{% endif %}
     <p class="form-hint">請先人工核對班次、住宿、價格與營業時間；儲存後仍可在行程頁逐項修改。</p>
     {% set type_labels = {'attraction': '景點', 'restaurant': '餐飲', 'accommodation': '住宿', 'transport': '交通', 'shopping': '購物', 'meeting': '集合', 'free_time': '自由活動', 'other': '其他'} %}
     <div class="timeline ai-draft-timeline">
@@ -76,6 +91,7 @@
         </div>
         <h3>{{ item.title }}</h3>
         {% if item.address %}<p class="ai-draft-address">{{ item.address }}</p>{% endif %}
+        {% if item.transport_method %}<p class="ai-draft-address">建議移動：{{ item.transport_method }}{% if item.transport_minutes %}，約 {{ item.transport_minutes }} 分鐘{% endif %}</p>{% endif %}
         {% if item.estimated_cost %}<p class="ai-draft-cost">預估費用：新臺幣 {{ item.estimated_cost }} 元</p>{% endif %}
         {% if item.notes %}<p class="ai-draft-notes">{{ item.notes }}</p>{% endif %}
       </article>

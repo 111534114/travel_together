@@ -28,6 +28,7 @@ from utils import delete_uploaded_image, format_hm, get_cities, get_city_distric
 from content_moderation import is_image_explicit
 from chat_moderation import REMOVED_CHAT_CONTENT, blocked_term, remove_trip_message
 import smart_trip
+from low_carbon import active_travel_summary
 import trip_request
 import proposal_review
 import pre_trip_check
@@ -2505,6 +2506,7 @@ def trip_detail(trip_id):
         ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories)
         actual = ledger_data["total"]  # 已花多少：換成行程幣別後加總(只算實際支出)
         transport_summary = _summarize_transport_time(itinerary)
+        trip["low_carbon_summary"] = active_travel_summary(itinerary)
         stay_tier = "mid"  # 沒有房價的晚上以中價位估算（住宿價位切換已拿掉）
         try:
             stay_plan, budget_estimate = _build_stay_plan(cursor, trip, _load_planning_items(cursor, trip_id), stay_tier)
@@ -2718,6 +2720,7 @@ def trip_handbook(trip_id):
             flash("你沒有查看這個行程的權限。", "error")
             return redirect(url_for("member.dashboard"))
         days, members, flights, stays = _load_handbook_data(cursor, trip_id)
+        trip["low_carbon_summary"] = active_travel_summary(item for day in days for item in day["items"])
     finally:
         cursor.close(); connection.close()
 
@@ -2747,6 +2750,7 @@ def shared_trip_handbook(token):
             flash("找不到這個旅遊手冊，連結可能已經失效。", "error")
             return redirect(url_for("visitor"))
         days, members, flights, stays = _load_handbook_data(cursor, trip["trip_id"])
+        trip["low_carbon_summary"] = active_travel_summary(item for day in days for item in day["items"])
     finally:
         cursor.close(); connection.close()
 
@@ -3044,6 +3048,9 @@ def park_hours(trip_id):
         cursor.close(); connection.close()
     if not trip:
         return {"error": "找不到這趟行程"}, 404
+
+    if request.args.get("list"):
+        return {"parks": theme_parks.get_all_parks()}
 
     park_id = request.args.get("park", "").strip()
     target_date = request.args.get("date", "").strip()

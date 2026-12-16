@@ -1,10 +1,11 @@
-{# 每日行程表單共用：查詢迪士尼樂園開放時間，並可一鍵套用到該表單的時間欄位 #}
+{# 每日行程表單共用：查詢全世界樂園的開放時間，並可一鍵套用到該表單的時間欄位 #}
 <div id="parkHoursModal" class="park-hours-modal" hidden>
     <div class="park-hours-dialog" role="dialog" aria-modal="true" aria-labelledby="parkHoursTitle">
         <h3 id="parkHoursTitle">查詢樂園開放時間</h3>
-        <p class="form-hint">目前先支援迪士尼系列樂園，查到的時間可以直接套用到這個行程項目。</p>
+        <p class="form-hint">收錄全世界 200 多座樂園，查到的時間（樂園當地時間）可以直接套用到這個行程項目。</p>
         <div class="form-grid-member">
-            <label>樂園<select id="parkHoursSelect">
+            <label class="full">搜尋樂園<input type="search" id="parkHoursSearch" placeholder="例如：環球、樂高、Everland" autocomplete="off"></label>
+            <label class="full">樂園<select id="parkHoursSelect">
                 {% for park in disney_parks %}<option value="{{ park.id }}">{{ park.name }}</option>{% endfor %}
             </select></label>
             <label>日期<input type="date" id="parkHoursDate"></label>
@@ -19,6 +20,7 @@
             <button type="button" class="member-btn primary small" id="parkHoursApply">套用到開始／結束時間</button>
         </div>
         <p class="park-hours-error" id="parkHoursError" hidden></p>
+        <p class="form-hint">找不到樂園或查不到時間？<a id="parkHoursGoogle" href="https://www.google.com/search?q=%E6%A8%82%E5%9C%92%E7%87%9F%E6%A5%AD%E6%99%82%E9%96%93" target="_blank" rel="noopener">用 Google 查營業時間</a></p>
     </div>
 </div>
 <script>
@@ -32,14 +34,56 @@
     var errorBox = document.getElementById('parkHoursError');
     var queryUrl = "{{ url_for('member.park_hours', trip_id=trip.trip_id) }}";
     var lastHours = null;
+    var search = document.getElementById('parkHoursSearch');
+    var googleLink = document.getElementById('parkHoursGoogle');
+    var parks = Array.prototype.map.call(select.options, function (o) { return { id: o.value, name: o.textContent }; });
+    var listLoaded = false;
+
+    function updateGoogleLink() {
+        var picked = select.selectedIndex >= 0 ? select.options[select.selectedIndex].textContent : '';
+        var name = (select.options.length ? picked : search.value.trim()) || '樂園';
+        googleLink.href = 'https://www.google.com/search?q=' + encodeURIComponent(name + ' 營業時間 ' + (dateInput.value || ''));
+    }
+
+    function renderOptions() {
+        var keyword = search.value.trim().toLowerCase();
+        var current = select.value;
+        select.textContent = '';
+        parks.forEach(function (park) {
+            if (keyword && park.name.toLowerCase().indexOf(keyword) < 0) return;
+            var option = document.createElement('option');
+            option.value = park.id;
+            option.textContent = park.name;
+            if (park.id === current) option.selected = true;
+            select.appendChild(option);
+        });
+        resultBox.hidden = true;
+        errorBox.hidden = select.options.length > 0;
+        if (!select.options.length) errorBox.textContent = '清單裡沒有這座樂園，可以按下面的連結用 Google 查。';
+        updateGoogleLink();
+    }
+
+    function loadParks() {
+        if (listLoaded) return;
+        fetch(queryUrl + '?list=1')
+            .then(function (res) { if (!res.ok) throw new Error('list'); return res.json(); })
+            .then(function (data) { parks = data.parks; listLoaded = true; renderOptions(); })
+            .catch(function () { /* 抓不到就維持內建的清單，下次打開視窗再試 */ });
+    }
+
+    search.addEventListener('input', renderOptions);
+    select.addEventListener('change', function () { resultBox.hidden = true; errorBox.hidden = true; updateGoogleLink(); });
+    dateInput.addEventListener('change', updateGoogleLink);
 
     function open(trigger) {
+        loadParks();
         activeForm = trigger.closest('form');
         resultBox.hidden = true;
         errorBox.hidden = true;
         lastHours = null;
         var dayInput = activeForm ? activeForm.querySelector('[name="itinerary_date"]') : null;
         dateInput.value = (dayInput && dayInput.value) || '{{ trip.start_date }}';
+        updateGoogleLink();
         modal.hidden = false;
     }
 
@@ -48,6 +92,7 @@
     function query() {
         resultBox.hidden = true;
         errorBox.hidden = true;
+        if (!select.value) { errorBox.textContent = '請先選擇樂園。'; errorBox.hidden = false; return; }
         if (!dateInput.value) { errorBox.textContent = '請選擇日期。'; errorBox.hidden = false; return; }
         fetch(queryUrl + '?park=' + encodeURIComponent(select.value) + '&date=' + encodeURIComponent(dateInput.value))
             .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })

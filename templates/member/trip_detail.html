@@ -876,7 +876,8 @@
                 sourceNext = draggingItem.nextElementSibling;
                 e.dataTransfer.effectAllowed = 'move';
                 try { e.dataTransfer.setData('text/plain', draggingItem.dataset.itineraryId); } catch (err) {}
-                try { e.dataTransfer.setDragImage(draggingItem, 20, 20); } catch (err) {}
+                // 負的位移：拖曳預覽圖畫在游標的右下方，才不會被滑鼠游標蓋住
+                try { e.dataTransfer.setDragImage(draggingItem, -18, -18); } catch (err) {}
                 setTimeout(function () { if (draggingItem) draggingItem.classList.add('dragging'); }, 0);
                 trashZone.classList.add('is-visible');
                 startDrag();
@@ -890,6 +891,7 @@
                 draggingAttraction = card.dataset.attractionId;
                 e.dataTransfer.effectAllowed = 'copy';
                 try { e.dataTransfer.setData('text/plain', card.dataset.attractionName || ''); } catch (err) {}
+                try { e.dataTransfer.setDragImage(card, -18, -18); } catch (err) {}
                 startDrag();
             });
             card.addEventListener('dragend', endDrag);

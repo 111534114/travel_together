@@ -3045,6 +3045,9 @@ def park_hours(trip_id):
     if not trip:
         return {"error": "找不到這趟行程"}, 404
 
+    if request.args.get("list"):  # 查詢視窗打開時才抓全部樂園清單，不拖慢行程頁載入
+        return {"parks": theme_parks.get_all_parks()}
+
     park_id = request.args.get("park", "").strip()
     target_date = request.args.get("date", "").strip()
     try:

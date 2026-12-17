@@ -36,7 +36,7 @@ ACTION_LABELS = {"view": "查看", "create": "新增", "edit": "編輯", "delete
 _ENDPOINT_ACTIONS = {
     "attractions": {
         "create_attraction": "create", "import_attractions": "create",
-        "import_from_google": "create", "search_import_attractions": "create",
+        "search_import_attractions": "create",
         "confirm_search_import_attractions": "create", "edit_attraction": "edit",
         "geocode_attraction": "create", "bulk_upload_images": "edit",
         "bulk_activate_attractions": "edit", "restore_attraction": "edit",
@@ -45,7 +45,7 @@ _ENDPOINT_ACTIONS = {
     },
     "restaurants": {
         "create_restaurant": "create", "import_restaurants": "create",
-        "import_from_google": "create", "search_import_restaurants": "create",
+        "search_import_restaurants": "create",
         "confirm_search_import_restaurants": "create", "edit_restaurant": "edit",
         "geocode_restaurant": "create", "bulk_upload_images": "edit",
         "bulk_activate_restaurants": "edit", "restore_restaurant": "edit",
@@ -54,7 +54,7 @@ _ENDPOINT_ACTIONS = {
     },
     "accommodations": {
         "create_accommodation": "create", "import_accommodations": "create",
-        "import_from_google": "create", "search_import_accommodations": "create",
+        "search_import_accommodations": "create",
         "confirm_search_import_accommodations": "create", "edit_accommodation": "edit",
         "geocode_accommodation": "create", "bulk_upload_images": "edit",
         "bulk_activate_accommodations": "edit", "restore_accommodation": "edit",

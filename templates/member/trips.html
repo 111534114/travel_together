@@ -68,7 +68,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="empty-member"><div>✦</div><h2>還沒有旅程</h2><p>把想去的地方和旅伴都放進來，開始規劃吧。</p><a class="member-btn primary" href="{{ url_for('member.create_trip') }}">建立第一趟旅程</a></div>
+    <div class="empty-member"><img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt=""><h2>還沒有旅程</h2><p>把想去的地方和旅伴都放進來，開始規劃吧。</p><a class="member-btn primary" href="{{ url_for('member.create_trip') }}">建立第一趟旅程</a></div>
     {% endif %}
 </section>
 {% if deleted_trips %}
@@ -115,7 +115,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="empty-member"><div>☆</div><h2>還沒有收藏的公開行程</h2><p>到「公開行程」頁面點選行程旁的 ☆ 即可收藏到這裡。</p></div>
+    <div class="empty-member"><img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt=""><h2>還沒有收藏的公開行程</h2><p>到「公開行程」頁面點選行程旁的 ☆ 即可收藏到這裡。</p></div>
     {% endif %}
 </section>
 

@@ -18,52 +18,56 @@
 .member-shell .side-link.side-register { margin-top: 4px; color: #fff; background: #4B838B; }
 .member-shell .side-link.side-register:hover { color: #fff; background: #37676D; }
 
-/* 電腦版左側欄的 logo：放大，右邊站著三小隻(手機版頂部列的大小在下方 850px 規則裡，三小隻在手機版隱藏) */
+/* 電腦版左側欄的 logo：放大，四小隻疊在 logo 右下角(手機版頂部列的大小在下方 850px 規則裡，四小隻在手機版隱藏) */
 .brand-mascots {
     display: none;
 }
 
 @media (min-width: 851px) {
     .member-shell .member-sidenav .brand {
-        justify-content: center;
-        gap: 2px;
-        width: auto;
-        height: 92px;
+        position: relative;
+        justify-content: flex-start;
+        width: 100%;
+        max-width: 190px;
+        height: auto;
         margin: 0 0 14px;
         text-decoration: none;
     }
 
     .member-shell .member-sidenav .brand > img {
-        flex-shrink: 0;
-        width: auto;
-        height: 100%;
+        display: block;
+        width: 100%;
+        height: auto;
     }
 
     .member-shell .member-sidenav .brand .brand-mascots {
         display: flex;
+        position: absolute;
+        right: -4px;
+        bottom: -8px;
         align-items: flex-end;
-        align-self: flex-end;
-        padding-bottom: 6px;
         pointer-events: none;
     }
 
     .member-shell .member-sidenav .brand .brand-mascots img {
         display: block;
         width: auto;
-        height: 36px;
+        height: 20px;
         object-fit: contain;
-        filter: drop-shadow(0 4px 4px rgba(11, 59, 74, .22));
+        filter: drop-shadow(0 2px 3px rgba(11, 59, 74, .22));
         animation: brand-mascot-bob 3.2s ease-in-out infinite;
     }
 
-    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(1) { margin-right: -7px; }
-    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(2) { position: relative; z-index: 1; height: 46px; margin-right: -7px; animation-duration: 3.6s; animation-delay: .3s; }
-    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(3) { animation-duration: 3s; animation-delay: .6s; }
+    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(1) { margin-right: -5px; }
+    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(2) { position: relative; z-index: 1; height: 25px; margin-right: -5px; animation-duration: 3.6s; animation-delay: .3s; }
+    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(3) { position: relative; z-index: 1; height: 25px; margin-right: -5px; animation-duration: 3.4s; animation-delay: .45s; }
+    .member-shell .member-sidenav .brand .brand-mascots img:nth-child(4) { animation-duration: 3s; animation-delay: .6s; }
 
-    /* 滑過 logo：三小隻一起跳一下 */
+    /* 滑過 logo：四小隻一起跳一下 */
     .member-shell .member-sidenav .brand:hover .brand-mascots img { animation: brand-mascot-hop .6s ease-out; }
     .member-shell .member-sidenav .brand:hover .brand-mascots img:nth-child(2) { animation-delay: .08s; }
     .member-shell .member-sidenav .brand:hover .brand-mascots img:nth-child(3) { animation-delay: .16s; }
+    .member-shell .member-sidenav .brand:hover .brand-mascots img:nth-child(4) { animation-delay: .24s; }
 }
 
 @keyframes brand-mascot-bob {

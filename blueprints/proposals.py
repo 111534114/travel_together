@@ -44,6 +44,7 @@ def _linked_item_edit_url(proposal):  # 定義內部函式：如果這筆提案�
 @login_required("content_admin")  # 限制只有內容管理員登入後才能存取
 def list_proposals():  # 定義提案列表頁函式
     status = request.args.get("status", "pending").strip()  # 取得網址上的狀態篩選參數，預設待審核
+    keyword = request.args.get("keyword", "").strip()[:100]  # 取得搜尋關鍵字(標題/地點/行程名稱/提案人)
     ai_filter = request.args.get("ai", "").strip()  # AI 小幫手建議篩選：approve / return / needs_human / unreviewed
     if ai_filter not in ("approve", "return", "needs_human", "unreviewed"):
         ai_filter = ""
@@ -59,7 +60,7 @@ def list_proposals():  # 定義提案列表頁函式
         flash("資料庫連線失敗", "error")  # 顯示錯誤提示
         return render_template(  # 回傳空清單頁面
             "content_admin/proposals/list.html",
-            proposals=[], status=status, status_labels=STATUS_LABELS,
+            proposals=[], status=status, status_labels=STATUS_LABELS, keyword=keyword,
             page=1, total_pages=1, total=0, reviews={}, ai_filter=ai_filter, auto_approve=False, ai_enabled=False,
             ai_missing_message=proposal_review.TABLE_MISSING_MESSAGE,
             ai_labels=proposal_review.RECOMMENDATION_LABELS,
@@ -83,12 +84,17 @@ def list_proposals():  # 定義提案列表頁函式
         elif ai_filter:
             conditions.append("ar.status = 'done' AND ar.recommendation = %s")
             params.append(ai_filter)
+        if keyword:  # 搜尋提案標題、地點、所屬行程名稱或提案人姓名
+            conditions.append("(p.title LIKE %s OR p.location LIKE %s OR t.trip_name LIKE %s OR u.full_name LIKE %s)")
+            params.extend([f"%{keyword}%"] * 4)
         where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
-        cursor.execute(  # 查詢符合條件的提案總筆數(用來算分頁)
+        cursor.execute(  # 查詢符合條件的提案總筆數(用來算分頁)；關鍵字搜尋要用到行程名稱、提案人姓名，所以這裡也要 JOIN trips、users
             f"""
             SELECT COUNT(*) AS total
             FROM proposals p
+            JOIN trips t ON t.trip_id = p.trip_id
+            JOIN users u ON u.user_id = p.proposer_id
             {ai_join}
             {where_clause}
             """,
@@ -127,6 +133,7 @@ def list_proposals():  # 定義提案列表頁函式
         "content_admin/proposals/list.html",
         proposals=proposals,  # 當頁提案清單
         status=status,  # 目前篩選的狀態
+        keyword=keyword,  # 搜尋關鍵字(回填搜尋框)
         status_labels=STATUS_LABELS,  # 狀態對應的中文名稱
         type_labels=PROPOSAL_TYPE_LABELS,  # 提案類型對應的中文名稱
         page=page,  # 目前頁碼

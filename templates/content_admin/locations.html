@@ -31,6 +31,10 @@
         {% endfor %}
     </div>
 
+    <div class="filter-form" style="margin-bottom:10px;">
+        <input type="text" id="countrySearchInput" placeholder="🔍 搜尋國家名稱" style="flex:1; min-width:200px;">
+    </div>
+
     <div class="filter-form" style="margin-bottom:10px; justify-content:space-between;">
         <label style="display:flex; align-items:center; gap:6px;">
             <input type="checkbox" id="selectAllCountries"> 全選 / 取消全選（只會選到目前顯示出來的國家）
@@ -90,20 +94,34 @@
             document.querySelectorAll('#countries-section .admin-table tbody tr:not([hidden]) .country-select-box').forEach(function (box) { box.checked = checked; });
         });
 
-        // 國家列表：先選大洲，表格只留下該大洲的國家列
+        // 國家列表：先選大洲、可再用關鍵字搜尋，兩個條件一起篩選表格要顯示哪些國家列
         (function () {
             var continentBtns = document.querySelectorAll('.country-table-continent-btn');
             var rows = document.querySelectorAll('#countries-section .admin-table tbody tr[data-continent]');
+            var searchInput = document.getElementById('countrySearchInput');
+            var currentContinent = '';
+
+            function applyFilters() {
+                var keyword = searchInput.value.trim().toLowerCase();
+                rows.forEach(function (row) {
+                    var continentMismatch = !!currentContinent && row.dataset.continent !== currentContinent;
+                    var nameCell = row.querySelector('input[name="name"]');
+                    var name = nameCell ? nameCell.value.toLowerCase() : '';
+                    var keywordMismatch = !!keyword && name.indexOf(keyword) === -1;
+                    row.hidden = continentMismatch || keywordMismatch;
+                });
+            }
+
             continentBtns.forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     continentBtns.forEach(function (b) { b.classList.remove('is-picked'); });
                     btn.classList.add('is-picked');
-                    var continent = btn.dataset.continent;
-                    rows.forEach(function (row) {
-                        row.hidden = !!continent && row.dataset.continent !== continent;
-                    });
+                    currentContinent = btn.dataset.continent;
+                    applyFilters();
                 });
             });
+
+            searchInput.addEventListener('input', applyFilters);
         })();
     </script>
 
@@ -128,6 +146,10 @@
            這裡要用更高優先權強制蓋回去，不然按 hidden 屬性不會真的隱藏 */
         .location-picker-row .small-button[hidden] { display: none !important; }
     </style>
+
+    <div class="filter-form" style="margin-bottom:10px;">
+        <input type="text" id="citySearchInput" placeholder="🔍 搜尋城市名稱" style="flex:1; min-width:200px;">
+    </div>
 
     <div class="location-step">
         <p class="location-step-label">1️⃣ 先選大洲</p>
@@ -161,7 +183,7 @@
                 {% if region.name %}<div class="location-region-label">{{ region.name }}</div>{% endif %}
                 <div class="location-city-chips">
                     {% for city in region.cities %}
-                    <span class="location-city-chip">
+                    <span class="location-city-chip" data-name="{{ city.name|lower }}">
                         {{ city.name }}
                         <form method="POST" action="{{ url_for('locations.delete_city', city_id=city.city_id) }}" class="inline-form" onsubmit="return confirm('確定要刪除「{{ city.name }}」嗎？');">
                             <button type="submit" title="刪除「{{ city.name }}」">×</button>
@@ -215,6 +237,40 @@
                     countryGroups.forEach(function (g) { g.hidden = g.dataset.countryId !== countryId; });
                     hint.hidden = true;
                 });
+            });
+
+            // 搜尋城市名稱：不用先選大洲/國家，直接列出符合的城市所在的國家群組
+            var citySearchInput = document.getElementById('citySearchInput');
+            citySearchInput.addEventListener('input', function () {
+                var keyword = this.value.trim().toLowerCase();
+
+                if (!keyword) {  // 清空搜尋，恢復成一開始「先選大洲」的狀態
+                    countryGroups.forEach(function (g) {
+                        g.querySelectorAll('.location-city-chip').forEach(function (chip) { chip.hidden = false; });
+                    });
+                    hideAllCityGroups();
+                    continentBtns.forEach(function (b) { b.classList.remove('is-picked'); });
+                    countryBtns.forEach(function (b) { b.classList.remove('is-picked'); });
+                    countryStep.hidden = true;
+                    hint.hidden = false;
+                    hint.textContent = '👆 請先選大洲，再選國家，下面就會顯示那個國家的城市清單。';
+                    return;
+                }
+
+                countryStep.hidden = true;
+                var anyMatch = false;
+                countryGroups.forEach(function (group) {
+                    var groupHasMatch = false;
+                    group.querySelectorAll('.location-city-chip').forEach(function (chip) {
+                        var match = chip.dataset.name.indexOf(keyword) !== -1;
+                        chip.hidden = !match;
+                        if (match) groupHasMatch = true;
+                    });
+                    group.hidden = !groupHasMatch;
+                    if (groupHasMatch) anyMatch = true;
+                });
+                hint.hidden = anyMatch;
+                if (!anyMatch) hint.textContent = '沒有符合「' + this.value.trim() + '」的城市。';
             });
         })();
     </script>

@@ -16,6 +16,7 @@ from group_ai_planner import generate_plan, normalize_plan
 import trip_request
 from chat_moderation import blocked_term
 from config import ANTHROPIC_API_KEY, GEMINI_API_KEY
+from content_moderation import is_image_explicit
 
 friend_groups_bp = Blueprint("friend_groups", __name__, url_prefix="/member/friend-groups")
 
@@ -2395,6 +2396,10 @@ def group_album(group_id):
             os.makedirs(os.path.dirname(saved_path), exist_ok=True)
             with open(saved_path, "wb") as image_file:
                 image_file.write(raw)
+            if is_image_explicit(saved_path):  # AI 偵測到疑似裸露內容，直接刪檔+退回，不寫入相簿(只能自動擋，不能自動放行，AI沒抓到的還是靠團員檢舉把關)
+                os.remove(saved_path)
+                flash("照片疑似含有不適當內容，已自動退回。", "error")
+                return redirect(url_for("friend_groups.group_album", group_id=group_id))
             cursor.execute("""
                 INSERT INTO friend_group_album_photos (group_id,uploaded_by,stored_name,caption)
                 VALUES (%s,%s,%s,%s)

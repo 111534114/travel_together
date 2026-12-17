@@ -21,7 +21,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="empty-member"><div>✦</div><h2>目前還沒有其他會員發起揪團</h2><p>等其他會員發起之後就會顯示在這裡。</p></div>
+    <div class="empty-member"><img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt=""><h2>目前還沒有其他會員發起揪團</h2><p>等其他會員發起之後就會顯示在這裡。</p></div>
     {% endif %}
 </div>
 {% endblock %}

@@ -41,12 +41,48 @@ body {
 }
 
 .auth-card {
+    position: relative;
     width: 100%;
     max-width: 430px;
     padding: 35px;
     border-radius: 18px;
     background: white;
     box-shadow: 0 12px 35px rgba(53, 99, 105, 0.15);
+}
+
+.auth-heading-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.auth-mascots-left,
+.auth-mascots-right {
+    display: flex;
+    align-items: flex-end;
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+.auth-mascots-left img,
+.auth-mascots-right img {
+    display: block;
+    height: 46px;
+    width: auto;
+    filter: drop-shadow(0 4px 5px rgba(11, 59, 74, .18));
+    animation: float-y 3.2s ease-in-out infinite;
+}
+
+.auth-mascots-left img:nth-child(1) { margin-right: -14px; }
+.auth-mascots-left img:nth-child(2) { position: relative; z-index: 1; height: 56px; animation-duration: 3.6s; animation-delay: .3s; }
+
+.auth-mascots-right img:nth-child(1) { position: relative; z-index: 1; height: 56px; margin-right: -14px; animation-duration: 3.4s; animation-delay: .45s; }
+.auth-mascots-right img:nth-child(2) { animation-duration: 3s; animation-delay: .6s; }
+
+@media (max-width: 560px) {
+    .auth-mascots-left, .auth-mascots-right { display: none; }
 }
 
 .auth-card h1 {
@@ -328,7 +364,8 @@ body {
 
 .admin-sidebar-mascots img:nth-child(1) { height: 32px; animation: float-y 3.2s ease-in-out infinite; }
 .admin-sidebar-mascots img:nth-child(2) { height: 40px; animation: float-y 3.6s ease-in-out infinite .3s; }
-.admin-sidebar-mascots img:nth-child(3) { height: 32px; animation: float-y 3s ease-in-out infinite .6s; }
+.admin-sidebar-mascots img:nth-child(3) { height: 40px; animation: float-y 3.4s ease-in-out infinite .45s; }
+.admin-sidebar-mascots img:nth-child(4) { height: 32px; animation: float-y 3s ease-in-out infinite .6s; }
 
 
 .admin-menu {
@@ -1415,7 +1452,8 @@ body {
 
 .member-hero-mascots img:nth-child(1) { height: 58px; margin-right: -10px; animation: float-y 3.2s ease-in-out infinite; }
 .member-hero-mascots img:nth-child(2) { height: 74px; margin-right: -10px; z-index: 1; animation: float-y 3.6s ease-in-out infinite .3s; }
-.member-hero-mascots img:nth-child(3) { height: 58px; animation: float-y 3s ease-in-out infinite .6s; }
+.member-hero-mascots img:nth-child(3) { height: 74px; margin-right: -10px; z-index: 1; animation: float-y 3.4s ease-in-out infinite .45s; }
+.member-hero-mascots img:nth-child(4) { height: 58px; animation: float-y 3s ease-in-out infinite .6s; }
 
 .member-hero h1 {
     max-width: 720px;
@@ -1839,6 +1877,24 @@ body {
 
 .empty-member {
     text-align: center;
+}
+
+.empty-member-mascot {
+    height: 56px;
+    width: auto;
+    display: inline-block;
+    animation: float-y 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 4px 5px rgba(11, 59, 74, .15));
+}
+
+.muted-mascot {
+    height: 30px;
+    width: auto;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 6px;
+    animation: float-y 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 2px 3px rgba(11, 59, 74, .15));
 }
 
 .invite-row,

@@ -58,7 +58,7 @@
             </a>
             {% endfor %}
         </div></div>
-        {% elif friend_group_on %}<div class="panel"><p class="muted">目前沒有符合條件的會員揪團。</p></div>{% endif %}
+        {% elif friend_group_on %}<div class="panel"><p class="muted"><img class="muted-mascot" src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">目前沒有符合條件的會員揪團。</p></div>{% endif %}
         {% if joined_groups %}
         <section class="group-history-section">
             <h2>我參加過的揪團</h2>
@@ -185,7 +185,7 @@
             {% for event in current_events %}{{ official_event_card(event) }}{% endfor %}
         </div>
         {% else %}
-        <p class="muted">目前沒有可報名的官方活動，請稍後再回來看看。</p>
+        <p class="muted"><img class="muted-mascot" src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">目前沒有可報名的官方活動，請稍後再回來看看。</p>
         {% endif %}
         {% if previous_events %}
         <details class="official-events-archive" id="past-official-events">
@@ -227,7 +227,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <p class="muted">你還沒有發起任何揪團。</p>
+        <p class="muted"><img class="muted-mascot" src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="">你還沒有發起任何揪團。</p>
         {% endif %}
     </div>
     {% endif %}

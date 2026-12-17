@@ -149,7 +149,8 @@
     .member-hero-mascots img { display: block; filter: drop-shadow(0 6px 6px rgba(11,59,74,.25)); }
     .member-hero-mascots img:nth-child(1) { height: 60px; margin-right: -10px; animation: float-y 3.2s ease-in-out infinite; }
     .member-hero-mascots img:nth-child(2) { height: 76px; margin-right: -10px; z-index: 1; animation: float-y 3.6s ease-in-out infinite .3s; }
-    .member-hero-mascots img:nth-child(3) { height: 60px; animation: float-y 3s ease-in-out infinite .6s; }
+    .member-hero-mascots img:nth-child(3) { height: 76px; margin-right: -10px; z-index: 1; animation: float-y 3.4s ease-in-out infinite .45s; }
+    .member-hero-mascots img:nth-child(4) { height: 60px; animation: float-y 3s ease-in-out infinite .6s; }
     @keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
     @keyframes twinkle-spin { 0%, 100% { opacity: .45; transform: scale(.85) rotate(0deg); } 50% { opacity: 1; transform: scale(1.15) rotate(12deg); } }
     @keyframes drift-x { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(16px); } }
@@ -296,6 +297,14 @@
       .ai-home::before, .ai-home::after, .ai-home h2 .ai-home-sparkle, .ai-submit-btn, .ai-home-examples button { animation: none; }
     }
     .quick-create { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--ai-border); }
+    .ai-home-top { position: relative; }
+    .ai-home-mascots { position: absolute; right: 4px; bottom: -4px; z-index: 0; display: flex; align-items: flex-end; pointer-events: none; }
+    .ai-home-mascots img { display: block; filter: drop-shadow(0 3px 4px rgba(11,59,74,.18)); animation: float-y 3.2s ease-in-out infinite; }
+    .ai-home-mascots img:nth-child(1) { height: 34px; margin-right: -9px; }
+    .ai-home-mascots img:nth-child(2) { height: 42px; margin-right: -9px; position: relative; z-index: 1; animation-duration: 3.6s; animation-delay: .3s; }
+    .ai-home-mascots img:nth-child(3) { height: 42px; margin-right: -9px; position: relative; z-index: 1; animation-duration: 3.4s; animation-delay: .45s; }
+    .ai-home-mascots img:nth-child(4) { height: 34px; animation-duration: 3s; animation-delay: .6s; }
+    @media (max-width: 700px) { .ai-home-mascots { display: none; } }
     .quick-create-title { align-self: center; color: var(--ai-muted); font-size: 14px; font-weight: 700; }
     .quick-create label { display: grid; gap: 4px; color: var(--ai-muted); font-size: 12px; font-weight: 700; }
     .quick-create input { padding: 8px 10px; font: inherit; font-size: 14px; color: var(--ai-ink); background: #FFFFFF; border: 1px solid var(--ai-border); border-radius: 8px; box-shadow: 0 3px 10px rgba(52,79,76,.06); }
@@ -344,7 +353,8 @@
     .member-unlock-mascots img { display: block; filter: drop-shadow(0 5px 5px rgba(11,59,74,.25)); }
     .member-unlock-mascots img:nth-child(1) { height: 38px; margin-right: -7px; animation: float-y 3.2s ease-in-out infinite; }
     .member-unlock-mascots img:nth-child(2) { height: 48px; margin-right: -7px; z-index: 1; animation: float-y 3.6s ease-in-out infinite .3s; }
-    .member-unlock-mascots img:nth-child(3) { height: 38px; animation: float-y 3s ease-in-out infinite .6s; }
+    .member-unlock-mascots img:nth-child(3) { height: 48px; margin-right: -7px; z-index: 1; animation: float-y 3.4s ease-in-out infinite .45s; }
+    .member-unlock-mascots img:nth-child(4) { height: 38px; animation: float-y 3s ease-in-out infinite .6s; }
     .member-unlock h2 { margin: 0 0 6px; font-size: 23px; }
     .member-unlock p { margin: 0; color: #E3F3F5; font-size: 14px; }
     .member-unlock-actions { display: flex; flex: 0 0 auto; gap: 10px; }
@@ -439,9 +449,10 @@
           <h1>{% if is_member %}嗨，{{ session.get('nickname') or session.get('full_name') }}！一起規劃下一趟旅程{% else %}揪伴同行，一起規劃下一趟旅程{% endif %}</h1>
           <p>{% if is_member %}先挑一份喜歡的行程一鍵套用、微調路線與時間，再依行程安排住宿與預算。{% else %}探索大家分享的公開行程與旅伴揪團，找到志同道合的旅伴一起出發。{% endif %}</p>
           <div class="member-hero-mascots">
-            <img src="{{ url_for('static', filename='images/mascot_chick.png') }}" alt="黃色小雞吉祥物">
-            <img src="{{ url_for('static', filename='images/mascot_bear.png') }}" alt="白色小熊吉祥物">
-            <img src="{{ url_for('static', filename='images/mascot_frog.png') }}" alt="綠色青蛙吉祥物">
+            <img src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="黃色小恐龍吉祥物">
+            <img src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="熊貓吉祥物">
+            <img src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="綿羊吉祥物">
+            <img src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt="河馬吉祥物">
           </div>
         </section>
         {% for banner in home_banners %}
@@ -461,6 +472,13 @@
       {% endif %}
     </section>
     <section class="ai-home" id="ai-home" aria-labelledby="ai-home-title">
+      <div class="ai-home-top">
+      <div class="ai-home-mascots" aria-hidden="true">
+        <img src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt="">
+      </div>
       <h2 id="ai-home-title"><span class="ai-home-sparkle">✨</span> 讓 AI 幫你排行程</h2>
       <p class="ai-home-hint">說說你想去哪裡、玩幾天、喜歡什麼、預算多少，AI 會直接幫你建立行程並排好每一天，之後再到行程頁微調。沒寫日期就預設兩週後出發、玩 3 天。</p>
       {% if is_member %}
@@ -491,6 +509,7 @@
         <button type="button" data-ai-example="和朋友去韓國首爾 4 天，喜歡購物、咖啡廳和韓式烤肉">首爾 4 天購物美食</button>
       </div>
       <p id="aiHomeStatus" class="ai-home-status" role="status" aria-live="polite"></p>
+      </div>
       <form method="get" action="{{ url_for('member.create_trip') }}" class="quick-create" aria-label="快速建立行程">
         <span class="quick-create-title">或自己快速建立：</span>
         <label>目的地<input type="text" list="quickCityList" id="quickCityInput" placeholder="城市，例如東京" autocomplete="off"></label>
@@ -553,7 +572,7 @@
             </div>
           </article>
         {% else %}
-          <div class="empty"><img class="empty-mascot" src="{{ url_for('static', filename='images/mascot_chick.png') }}" alt="">目前還沒有公開行程，來當第一個分享的人吧！</div>
+          <div class="empty"><img class="empty-mascot" src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">目前還沒有公開行程，來當第一個分享的人吧！</div>
         {% endfor %}
       </div>
       <div class="featured-cta">
@@ -710,9 +729,10 @@
     {% if not is_member %}
     <section class="member-unlock" aria-labelledby="member-unlock-title">
       <div class="member-unlock-mascots">
-        <img src="{{ url_for('static', filename='images/mascot_chick.png') }}" alt="">
-        <img src="{{ url_for('static', filename='images/mascot_bear.png') }}" alt="">
-        <img src="{{ url_for('static', filename='images/mascot_frog.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">
+        <img src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt="">
       </div>
       <div>
         <h2 id="member-unlock-title">登入會員後，解鎖更多旅遊功能</h2>

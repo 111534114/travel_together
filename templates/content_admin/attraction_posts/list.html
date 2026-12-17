@@ -5,11 +5,17 @@
 {% block page_subtitle %}會員上傳的照片通過審核後才會公開顯示{% endblock %}
 {% block content %}
 <div class="type-tabs">
-  {% for value, label in status_labels.items() %}<a class="{{ 'active' if status == value else '' }}" href="{{ url_for('attraction_posts_admin.list_posts', status=value) }}">{{ label }}</a>{% endfor %}
-  <a class="{{ 'active' if status == 'all' else '' }}" href="{{ url_for('attraction_posts_admin.list_posts', status='all') }}">全部</a>
+  {% for value, label in status_labels.items() %}<a class="{{ 'active' if status == value else '' }}" href="{{ url_for('attraction_posts_admin.list_posts', status=value, keyword=keyword) }}">{{ label }}</a>{% endfor %}
+  <a class="{{ 'active' if status == 'all' else '' }}" href="{{ url_for('attraction_posts_admin.list_posts', status='all', keyword=keyword) }}">全部</a>
 </div>
 <div class="admin-section">
   <div class="section-title"><h2>貼文列表</h2><span>共 {{ total }} 筆</span></div>
+  <form method="GET" action="{{ url_for('attraction_posts_admin.list_posts') }}" class="filter-form" style="margin-bottom:14px;">
+    <input type="hidden" name="status" value="{{ status }}">
+    <input type="text" name="keyword" placeholder="搜尋景點名稱、上傳者或貼文內容" value="{{ keyword or '' }}">
+    <button type="submit">🔍 搜尋</button>
+    {% if keyword %}<a href="{{ url_for('attraction_posts_admin.list_posts', status=status) }}" class="small-button">清除搜尋</a>{% endif %}
+  </form>
   {% if posts %}<div class="post-review-grid">{% for post in posts %}<article class="post-review-card">
     {% if post.images %}<div class="post-review-images">{% for path in post.images %}<img src="{{ url_for('static', filename=path) }}" alt="" loading="lazy">{% endfor %}</div>{% else %}<div class="post-review-images post-review-images-empty">沒有照片，只有文字</div>{% endif %}
     <div class="post-review-body"><p class="post-review-meta"><b>{{ post.attraction_name }}</b> · {{ post.poster_nickname or post.poster_name }} · {{ post.created_at.strftime('%Y/%m/%d %H:%M') }}</p>
@@ -21,6 +27,6 @@
       </div>{% endif %}
     </div>
   </article>{% endfor %}</div>{% else %}<p class="empty-data">目前沒有符合條件的貼文</p>{% endif %}
-  {% if total_pages > 1 %}<div class="pagination">{% for p in range(1, total_pages + 1) %}{% if p == page %}<span class="current">{{ p }}</span>{% else %}<a href="{{ url_for('attraction_posts_admin.list_posts', status=status, page=p) }}">{{ p }}</a>{% endif %}{% endfor %}</div>{% endif %}
+  {% if total_pages > 1 %}<div class="pagination">{% for p in range(1, total_pages + 1) %}{% if p == page %}<span class="current">{{ p }}</span>{% else %}<a href="{{ url_for('attraction_posts_admin.list_posts', status=status, page=p, keyword=keyword) }}">{{ p }}</a>{% endif %}{% endfor %}</div>{% endif %}
 </div>
 {% endblock %}

@@ -9,10 +9,10 @@
 {% include "content_admin/proposals/_ai_styles.html" %}
 
 <div class="type-tabs">
-    <a class="{{ 'active' if status == 'pending' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending') }}">待審核</a>
-    <a class="{{ 'active' if status == 'approved' else '' }}" href="{{ url_for('proposals.list_proposals', status='approved') }}">已核准</a>
-    <a class="{{ 'active' if status == 'returned' else '' }}" href="{{ url_for('proposals.list_proposals', status='returned') }}">已退回</a>
-    <a class="{{ 'active' if status == 'all' else '' }}" href="{{ url_for('proposals.list_proposals', status='all') }}">全部</a>
+    <a class="{{ 'active' if status == 'pending' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', keyword=keyword) }}">待審核</a>
+    <a class="{{ 'active' if status == 'approved' else '' }}" href="{{ url_for('proposals.list_proposals', status='approved', keyword=keyword) }}">已核准</a>
+    <a class="{{ 'active' if status == 'returned' else '' }}" href="{{ url_for('proposals.list_proposals', status='returned', keyword=keyword) }}">已退回</a>
+    <a class="{{ 'active' if status == 'all' else '' }}" href="{{ url_for('proposals.list_proposals', status='all', keyword=keyword) }}">全部</a>
 </div>
 
 {# AI 小幫手工具列：自動收下開關、一次檢查所有還沒檢查的提案 #}
@@ -43,13 +43,21 @@
         <span>共 {{ total }} 筆</span>
     </div>
 
+    <form method="GET" action="{{ url_for('proposals.list_proposals') }}" class="filter-form" style="margin-bottom:14px;">
+        <input type="hidden" name="status" value="{{ status }}">
+        <input type="hidden" name="ai" value="{{ ai_filter }}">
+        <input type="text" name="keyword" placeholder="搜尋提案標題、地點、行程名稱或提案人" value="{{ keyword or '' }}">
+        <button type="submit">🔍 搜尋</button>
+        {% if keyword %}<a href="{{ url_for('proposals.list_proposals', status=status, ai=ai_filter) }}" class="small-button">清除搜尋</a>{% endif %}
+    </form>
+
     {% if status == 'pending' and ai_enabled %}
     <div class="ai-filter" aria-label="依小幫手建議篩選">
-        <a class="{{ 'active' if not ai_filter else '' }}" href="{{ url_for('proposals.list_proposals', status='pending') }}">全部待審</a>
-        <a class="{{ 'active' if ai_filter == 'approve' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='approve') }}">🟢 {{ ai_labels.approve }}</a>
-        <a class="{{ 'active' if ai_filter == 'return' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='return') }}">🟠 {{ ai_labels['return'] }}</a>
-        <a class="{{ 'active' if ai_filter == 'needs_human' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='needs_human') }}">⚪ {{ ai_labels.needs_human }}</a>
-        <a class="{{ 'active' if ai_filter == 'unreviewed' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='unreviewed') }}">還沒檢查</a>
+        <a class="{{ 'active' if not ai_filter else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', keyword=keyword) }}">全部待審</a>
+        <a class="{{ 'active' if ai_filter == 'approve' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='approve', keyword=keyword) }}">🟢 {{ ai_labels.approve }}</a>
+        <a class="{{ 'active' if ai_filter == 'return' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='return', keyword=keyword) }}">🟠 {{ ai_labels['return'] }}</a>
+        <a class="{{ 'active' if ai_filter == 'needs_human' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='needs_human', keyword=keyword) }}">⚪ {{ ai_labels.needs_human }}</a>
+        <a class="{{ 'active' if ai_filter == 'unreviewed' else '' }}" href="{{ url_for('proposals.list_proposals', status='pending', ai='unreviewed', keyword=keyword) }}">還沒檢查</a>
     </div>
     {% endif %}
 
@@ -130,7 +138,7 @@
             {% if p == page %}
                 <span class="current">{{ p }}</span>
             {% else %}
-                <a href="{{ url_for('proposals.list_proposals', status=status, page=p, ai=ai_filter) }}">{{ p }}</a>
+                <a href="{{ url_for('proposals.list_proposals', status=status, page=p, ai=ai_filter, keyword=keyword) }}">{{ p }}</a>
             {% endif %}
         {% endfor %}
     </div>

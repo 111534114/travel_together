@@ -25,9 +25,17 @@
         <div><p class="eyebrow">TRIPS</p><h2>建立或參與的旅程</h2></div>
         <div style="display:flex; align-items:center; gap:14px;">
             <span class="search-result" id="memberSearchResult" aria-live="polite"></span>
+            {% if trips|selectattr('member_role', 'equalto', 'owner')|list %}<button type="button" class="member-btn ghost" id="bulkStart">☑ 選取刪除</button>{% endif %}
             <a class="member-btn primary" href="{{ url_for('member.create_trip') }}">＋ 建立新行程</a>
         </div>
     </div>
+    <form method="post" action="{{ url_for('member.bulk_delete_trips') }}" id="bulkDeleteForm" class="bulk-bar" hidden>
+        <label class="bulk-all"><input type="checkbox" id="bulkAll"> 全選</label>
+        <span id="bulkCount" aria-live="polite">已選 0 趟</span>
+        <small>只能刪除你建立的行程</small>
+        <button type="submit" class="member-btn danger small" id="bulkSubmit" disabled>刪除所選</button>
+        <button type="button" class="member-btn ghost small" id="bulkCancel">取消</button>
+    </form>
     <div class="phase-tabs" role="tablist">
         <button type="button" class="phase-tab active" data-phase="all" onclick="setPhaseFilter('all', this)">全部</button>
         <button type="button" class="phase-tab" data-phase="upcoming" onclick="setPhaseFilter('upcoming', this)">即將開始</button>
@@ -39,6 +47,7 @@
     <div class="trip-grid" id="memberTripGrid">
         {% for trip in trips %}
         <div class="trip-card-member" data-member-search="{{ trip.trip_name }} {{ trip.country or '' }} {{ trip.city or '' }}" data-phase="{{ trip.phase }}" style="cursor:pointer;" onclick="if (!event.target.closest('form, button, a')) { window.location.href='{{ url_for('member.trip_detail', trip_id=trip.trip_id) }}'; }">
+            {% if trip.member_role == 'owner' %}<label class="bulk-check"><input type="checkbox" name="trip_ids" value="{{ trip.trip_id }}" form="bulkDeleteForm" data-name="{{ trip.trip_name }}" aria-label="選取「{{ trip.trip_name }}」"></label>{% endif %}
             {% set alert_total = (trip.notice_unread or 0) + (trip.chat_unread or 0) %}
             {% if alert_total %}<b class="trip-card-dot" aria-label="{{ alert_total }} 則未讀">{{ alert_total if alert_total < 100 else '99+' }}</b>{% endif %}
             <div class="card-art" {% if trip.cover_image_path %}style="background-image:url('{{ url_for('static', filename=trip.cover_image_path) }}'); background-size:cover; background-position:center;"{% endif %}>
@@ -212,4 +221,6 @@ document.querySelectorAll('[data-notice-filter]').forEach(function (btn) {
     });
 });
 </script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/trip-bulk.css') }}">
+<script src="{{ url_for('static', filename='js/trip-bulk.js') }}" defer></script>
 {% endblock %}

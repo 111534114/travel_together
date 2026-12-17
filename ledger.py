@@ -16,13 +16,12 @@ CATEGORY_ICONS = OrderedDict([
 ])
 DEFAULT_ICON = "💰"
 
-# 記帳可以選的幣別(行程本身的幣別一定會在最前面)
-CURRENCIES = ["TWD", "JPY", "KRW", "USD", "EUR", "HKD", "CNY", "THB", "SGD", "VND", "MYR", "GBP", "AUD"]
-CURRENCY_LABELS = {
-    "TWD": "新台幣", "JPY": "日圓", "KRW": "韓元", "USD": "美元", "EUR": "歐元", "HKD": "港幣", "CNY": "人民幣",
-    "THB": "泰銖", "SGD": "新加坡幣", "VND": "越南盾", "MYR": "馬幣", "GBP": "英鎊", "AUD": "澳幣",
-}
-ZERO_DECIMAL_CURRENCIES = {"JPY", "KRW", "VND"}
+# 記帳可以選的幣別：跟網站「幣別」選單同一份清單(照 Trip.com：44 種，代碼、中文名稱、符號都一樣)，單位用詞才一致
+# (行程本身的幣別一定會在最前面)
+from currency_list import CURRENCY_LIST, CURRENCY_NAMES
+CURRENCIES = [code for code, _ in CURRENCY_LIST]
+CURRENCY_LABELS = dict(CURRENCY_NAMES)
+ZERO_DECIMAL_CURRENCIES = {"JPY", "KRW", "VND", "CLP"}  # 沒有小數位的幣別，只能輸入整數
 WEEKDAYS = "一二三四五六日"
 CENT = Decimal("0.01")
 

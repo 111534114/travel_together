@@ -38,6 +38,8 @@ from place_matching import SITE_PLACE_COLUMNS, find_site_place, normalize_name, 
 import currency_rates
 import ledger
 import theme_parks
+import trip_photos
+import tw_calendar
 import weather
 from ai_client import AIUnavailable, ai_ready, ask_json
 
@@ -861,9 +863,11 @@ def album_page():
             ORDER BY p.created_at DESC LIMIT 60
         """)
         album_posts = cursor.fetchall()
+        # 已登入的會員另外看得到「我的行程相簿」：自己參加的行程裡有照片的私人相簿(只有旅伴看得到，不會公開)
+        my_albums = trip_photos.trip_albums_for_user(cursor, session["user_id"]) if session.get("role") == "member" and session.get("user_id") else []
     finally:
         cursor.close(); connection.close()
-    return render_template("member/album.html", album_posts=album_posts)
+    return render_template("member/album.html", album_posts=album_posts, my_albums=my_albums)
 
 
 @member_bp.route("/public-trips/<int:trip_id>/issues", methods=["POST"])
@@ -2489,6 +2493,7 @@ def trip_detail(trip_id):
         expenses = _load_expenses(cursor, trip_id)
         balance_summary = _load_balance_summary(cursor, trip_id)
         attachments = _load_attachments(cursor, trip_id)
+        trip_photos_rows = trip_photos.load_for_trip(cursor, trip_id)  # 行程相簿；資料表還沒建立時是 None
         place_options = _load_place_options(cursor, trip["city_id"])
         cursor.execute("""
             SELECT a.attraction_id, a.name, a.address, a.ticket_price, a.image_path, a.city_id,
@@ -2528,7 +2533,7 @@ def trip_detail(trip_id):
             print("偏好行程投票讀取失敗：", error)
     finally:
         cursor.close(); connection.close()
-    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_zero_decimal=sorted(ledger.ZERO_DECIMAL_CURRENCIES), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, preference_plan=preference_plan, plan_votes=plan_votes, plan_vote_pending=pref_plan_votes.pending_keys(plan_votes), plan_vote_needed=pref_plan_votes.needed_agrees(len(members)), plan_vote_days=pref_plan_votes.VOTE_DAYS, google_maps_browser_key=GOOGLE_MAPS_BROWSER_KEY, trip_dates=[trip["start_date"] + timedelta(days=i) for i in range(min(366, (trip["end_date"] - trip["start_date"]).days + 1))], return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
+    return render_template("member/trip_detail.html", trip=trip, itinerary=itinerary, place_options=place_options, popular_attractions=popular_attractions, addable_trips=[trip], day_last_coords=day_last_coords, city_weather_days=city_weather_days, members=members, mention_members=[{"name": m["nickname"] or m["full_name"], "full_name": m["full_name"], "is_me": m["user_id"] == session["user_id"]} for m in members], pending_invitations=pending_invitations, pending_requests=pending_requests, invite_link=invite_link, proposals=proposals, votes=votes, proposal_comments=proposal_comments, expenses=expenses, balance_summary=balance_summary, ledger=ledger_data, expense_categories=expense_categories, ledger_currencies=ledger.currency_choices(trip["currency"]), ledger_zero_decimal=sorted(ledger.ZERO_DECIMAL_CURRENCIES), ledger_rates=currency_rates.cached_rates(), ledger_default_date=ledger.default_date(trip["start_date"], trip["end_date"]), attachments=attachments, trip_photos=trip_photos_rows, actual=actual, can_edit=_can_edit(trip), is_owner=trip["member_role"] == "owner", now=datetime.now(), item_type_labels=ITEM_TYPE_LABELS, itinerary_change_field_labels=ITINERARY_CHANGE_FIELD_LABELS, disney_parks=theme_parks.get_disney_parks(), transport_summary=transport_summary, preferences_ready=preference_rows is not None, my_preference=my_preference, my_preference_source=my_preference_source, preference_summary=trip_preferences.summarize(preference_rows), preference_options=trip_preferences, preference_plan=preference_plan, plan_votes=plan_votes, plan_vote_pending=pref_plan_votes.pending_keys(plan_votes), plan_vote_needed=pref_plan_votes.needed_agrees(len(members)), plan_vote_days=pref_plan_votes.VOTE_DAYS, google_maps_browser_key=GOOGLE_MAPS_BROWSER_KEY, trip_dates=[trip["start_date"] + timedelta(days=i) for i in range(min(366, (trip["end_date"] - trip["start_date"]).days + 1))], return_group_id=return_group_id, stay_plan=stay_plan, budget_estimate=budget_estimate, stay_tier=stay_tier, lodging_tiers=smart_trip.LODGING_TIERS, ai_ready=ai_ready(), precheck_issues=precheck_issues, compares=compares, compare_remaining=compare_remaining, compare_ready=compare_ready, compare_limit=booking_compare.DAILY_LIMIT, compare_nights=compare_nights)
 
 
 @member_bp.route("/trips/<int:trip_id>/export/excel")
@@ -3065,6 +3070,50 @@ def park_hours(trip_id):
     return hours
 
 
+@member_bp.route("/trips/<int:trip_id>/park-hours/add", methods=["POST"])
+@login_required("member")
+def add_park_hours(trip_id):
+    """查詢樂園開放時間後，直接把那座樂園加進指定那一天的行程(項目類型「遊樂園」，開始／結束時間帶開園／閉園時間)。
+    時間由伺服器重新查，不採用瀏覽器傳來的值。"""
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip or not _can_edit(trip):
+            flash("你沒有編輯行程項目的權限。", "error"); return redirect(url_for("member.dashboard"))
+        park_id = request.form.get("park", "").strip()
+        day = request.form.get("date", "").strip()
+        try:
+            day_value = date.fromisoformat(day)
+        except ValueError:
+            flash("日期格式不正確。", "error"); return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+        if not (trip["start_date"] <= day_value <= trip["end_date"]):
+            flash("這個日期不在行程的日期範圍內，無法加入行程。", "error")
+            return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+        hours = theme_parks.get_park_hours(park_id, day)
+        if not hours:
+            flash("查不到這個日期的開放時間，所以沒有加入行程。", "error")
+            return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+        title = hours["park_name"].split("（")[0].strip()  # 行程項目名稱用中文名稱，不帶括號裡的英文原名
+        cursor.execute("SELECT itinerary_id FROM itineraries WHERE trip_id=%s AND itinerary_date=%s AND title=%s LIMIT 1", (trip_id, day, title))
+        if cursor.fetchone():
+            flash(f"「{title}」已經在 {day} 的行程裡了，沒有重複加入。", "error")
+        else:
+            cursor.execute("SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM itineraries WHERE trip_id=%s AND itinerary_date=%s", (trip_id, day))
+            order = cursor.fetchone()["next_order"]
+            cursor.execute("""INSERT INTO itineraries (trip_id,created_by,itinerary_date,item_type,title,start_time,end_time,is_all_day,sort_order)
+                              VALUES (%s,%s,%s,'amusement_park',%s,%s,%s,0,%s)""",
+                           (trip_id, session["user_id"], day, title, hours["opening_time"], hours["closing_time"], order))
+            connection.commit()
+            flash(f"已把「{title}」加入 {day} 的行程（{hours['opening_time'] or '？'}～{hours['closing_time'] or '？'}）。", "success")
+    except Exception:
+        connection.rollback(); flash("加入行程失敗。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+
+
 @member_bp.route("/trips/<int:trip_id>/edit", methods=["GET", "POST"])
 @login_required("member")
 def edit_trip(trip_id):
@@ -3170,6 +3219,48 @@ def delete_trip(trip_id):
         print("刪除行程失敗：", error)
         flash("刪除行程失敗，請稍後再試。", "error")
         return redirect(url_for("member.trip_detail", trip_id=trip_id))
+    finally:
+        cursor.close()
+        connection.close()
+    return redirect(url_for("member.my_trips") + "#trip-trash")
+
+
+@member_bp.route("/trips/bulk-delete", methods=["POST"])
+@login_required("member")
+def bulk_delete_trips():
+    """「我的旅程」勾選多趟一次刪除。跟單趟刪除同一套規則：只有建立者能刪、軟刪除、30 天內可在「最近刪除」復原。"""
+    trip_ids = list(dict.fromkeys(int(v) for v in request.form.getlist("trip_ids") if v.isdigit()))[:200]
+    if not trip_ids:
+        flash("請先勾選要刪除的行程。", "error")
+        return redirect(url_for("member.my_trips"))
+    connection = _connection_or_home()
+    if connection is None:
+        return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        marks = ",".join(["%s"] * len(trip_ids))
+        cursor.execute(
+            f"SELECT trip_id FROM trips WHERE trip_id IN ({marks}) AND owner_id=%s AND moderation_status='visible' AND deleted_at IS NULL",
+            (*trip_ids, session["user_id"]),
+        )
+        owned = [row["trip_id"] for row in cursor.fetchall()]  # 不是自己建立的(或已經刪掉的)一律略過
+        if not owned:
+            flash("只有行程建立者可以刪除行程。", "error")
+            return redirect(url_for("member.my_trips"))
+        marks = ",".join(["%s"] * len(owned))
+        cursor.execute(
+            f"UPDATE trips SET deleted_at=NOW(), deleted_by=%s WHERE trip_id IN ({marks}) AND owner_id=%s",
+            (session["user_id"], *owned, session["user_id"]),
+        )
+        connection.commit()
+        skipped = len(trip_ids) - len(owned)
+        note = f"（另有 {skipped} 趟因為你不是建立者而沒有刪除）" if skipped else ""
+        flash(f"已把 {len(owned)} 趟行程移到「最近刪除」，{TRIP_TRASH_DAYS} 天內可以復原。{note}", "success")
+    except Exception as error:
+        connection.rollback()
+        print("批次刪除行程失敗：", error)
+        flash("刪除行程失敗，請稍後再試。", "error")
+        return redirect(url_for("member.my_trips"))
     finally:
         cursor.close()
         connection.close()
@@ -3425,6 +3516,35 @@ def delete_itinerary(trip_id, itinerary_id):
     finally:
         cursor.close(); connection.close()
     return redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+
+
+@member_bp.route("/trips/<int:trip_id>/itinerary/bulk-delete", methods=["POST"])
+@login_required("member")
+def bulk_delete_itinerary(trip_id):
+    """每日行程勾選多個項目一次刪除；權限跟單筆刪除一樣(建立者、編輯者)。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id) + "#itinerary")
+    ids = list(dict.fromkeys(int(v) for v in request.form.getlist("itinerary_ids") if v.isdigit()))[:500]
+    if not ids:
+        flash("請先勾選要刪除的行程項目。", "error")
+        return back
+    connection = _connection_or_home()
+    if connection is None: return redirect(url_for("member.dashboard"))
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip or not _can_edit(trip):
+            flash("你沒有刪除行程項目的權限。", "error"); return redirect(url_for("member.dashboard"))
+        marks = ",".join(["%s"] * len(ids))
+        # 一定帶 trip_id 條件，別的行程的項目編號就算被塞進來也刪不到
+        cursor.execute(f"DELETE FROM itineraries WHERE itinerary_id IN ({marks}) AND trip_id=%s", (*ids, trip_id))
+        deleted = cursor.rowcount
+        connection.commit()
+        flash(f"已刪除 {deleted} 個行程項目。", "success")
+    except Exception:
+        connection.rollback(); flash("刪除行程項目失敗。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
 
 
 @member_bp.route("/trips/<int:trip_id>/itinerary/reorder", methods=["POST"])
@@ -3760,11 +3880,13 @@ def _build_stay_plan(cursor, trip, items, tier):
     all_coords = [c for c in (smart_trip.coordinates(i["lat"], i["lng"]) for i in items) if c]
     center = ((sum(c[0] for c in all_coords) / len(all_coords), sum(c[1] for c in all_coords) / len(all_coords))
               if all_coords else None)
-    plan, lodging_prices = [], []
+    plan, lodging_prices, night_factors = [], [], []
+    taiwan_trip = tw_calendar.is_taiwan(trip.get("country"))  # 假日日曆是台灣的，國外旅程不套用
     for night in range(nights):
         day = trip["start_date"] + timedelta(days=night)
         day_items = by_day.get(day, [])
         booked = next((i for i in day_items if i["item_type"] == "accommodation"), None)
+        peak = tw_calendar.night_info(day) if taiwan_trip else None
         anchor = next((i for i in reversed(day_items)
                        if i["item_type"] != "accommodation" and smart_trip.coordinates(i["lat"], i["lng"])), None)
         origin = smart_trip.coordinates(anchor["lat"], anchor["lng"]) if anchor else center
@@ -3774,9 +3896,10 @@ def _build_stay_plan(cursor, trip, items, tier):
         else:
             priced = sorted(float(h["price_per_night"]) for h in hotels if h.get("price_per_night"))
             lodging_prices.append(priced[len(priced) // 2] if priced else None)
+        night_factors.append(peak["factor"] if peak and not booked else 1)  # 已安排的住宿用實際價格，不加價
         plan.append({"date": day, "anchor": anchor["title"] if anchor else ("行程中心點" if center else None),
-                     "anchor_is_stop": bool(anchor), "booked": booked, "hotels": hotels})
-    budget = smart_trip.estimate_budget(items, trip.get("people_count"), nights, lodging_prices, tier)
+                     "anchor_is_stop": bool(anchor), "booked": booked, "hotels": hotels, "peak": peak})
+    budget = smart_trip.estimate_budget(items, trip.get("people_count"), nights, lodging_prices, tier, night_factors)
     return plan, budget
 
 

@@ -85,10 +85,47 @@ class LineLedgerTests(unittest.TestCase):
             ("記帳 7-11午餐 NT$300", ("7-11午餐", Decimal("300"), "TWD")),
             ("記帳 午餐300日圓", ("午餐", Decimal("300"), "JPY")),
             ("記帳 午餐３００元", ("午餐", Decimal("300"), "TWD")),
+            ("記帳 拉麵 1,200日幣", ("拉麵", Decimal("1200"), "JPY")),
+            ("記帳 烤肉 30000韓元", ("烤肉", Decimal("30000"), "KRW")),
+            ("記帳 伴手禮 20美金", ("伴手禮", Decimal("20"), "USD")),
+            ("記帳 咖啡 5歐元", ("咖啡", Decimal("5"), "EUR")),
+            ("記帳 車票 80港元", ("車票", Decimal("80"), "HKD")),
+            ("記帳 小吃 12.5新幣", ("小吃", Decimal("12.5"), "SGD")),
+            ("記帳 冰沙 80泰銖", ("冰沙", Decimal("80"), "THB")),
+            ("記帳 紀念品 15英鎊", ("紀念品", Decimal("15"), "GBP")),
+            ("記帳 午餐 300人民幣", ("午餐", Decimal("300"), "CNY")),
+            ("記帳 門票 90新加坡元", ("門票", Decimal("90"), "SGD")),
+            ("記帳 午餐 300台幣", ("午餐", Decimal("300"), "TWD")),
+            ("記帳 午餐 €20", ("午餐", Decimal("20"), "EUR")),
+            ("記帳 午餐 £15", ("午餐", Decimal("15"), "GBP")),
+            ("記帳 拉麵 ¥1200", ("拉麵", Decimal("1200"), "JPY")),
+            ("記帳 拉麵 ￥1,200", ("拉麵", Decimal("1200"), "JPY")),
+            ("記帳 烤肉 ₩30000", ("烤肉", Decimal("30000"), "KRW")),
+            ("記帳 午餐 US$20", ("午餐", Decimal("20"), "USD")),
+            ("記帳 車票 HK$80", ("車票", Decimal("80"), "HKD")),
+            ("記帳 午餐 RMB300", ("午餐", Decimal("300"), "CNY")),
+            ("記帳 午餐 $20", ("午餐", Decimal("20"), "TWD")),
+            ("記帳 午餐 2千", ("午餐", Decimal("2000"), "")),
+            ("記帳 午餐 兩千", ("午餐", Decimal("2000"), "")),
+            ("記帳 午餐 兩千五", ("午餐", Decimal("2500"), "")),
+            ("午餐花了兩千五百塊", ("午餐", Decimal("2500"), "TWD")),
+            ("記帳 午餐 兩百塊", ("午餐", Decimal("200"), "TWD")),
+            ("記帳 住宿 一萬二", ("住宿", Decimal("12000"), "")),
+            ("記帳 機票 1.5萬元", ("機票", Decimal("15000"), "TWD")),
+            ("記帳 晚餐 三千日幣", ("晚餐", Decimal("3000"), "JPY")),
+            ("記帳 伴手禮 兩千五百韓元", ("伴手禮", Decimal("2500"), "KRW")),
+            ("記帳 住宿 一千零五", ("住宿", Decimal("1005"), "")),
+            ("記帳 午餐 一百二十五", ("午餐", Decimal("125"), "")),
+            ("記帳 午餐 二十五塊", ("午餐", Decimal("25"), "TWD")),
+            ("記帳 午餐200塊", ("午餐", Decimal("200"), "TWD")),
+            ("記帳 午餐 200元", ("午餐", Decimal("200"), "TWD")),
+            ("記帳 午餐 200 元整", ("午餐", Decimal("200"), "TWD")),
+            ("記帳 午餐200塊錢", ("午餐", Decimal("200"), "TWD")),
         ):
             with self.subTest(message=message):
                 self.assertEqual(line_ledger.parse_request(message), expected)
                 self.assertTrue(line_ledger.is_command(message))
+        self.assertIsNone(line_ledger.parse_request("記帳 午餐 二"))  # 沒有十百千萬的單獨國字不當成金額
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 -10"))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 0"))
         self.assertIsNone(line_ledger.parse_request("記帳 午餐 100000000"))

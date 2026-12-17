@@ -1,0 +1,9 @@
+/* 交通／移動時間的「小時」「分鐘」兩格：欄位佔一整排，格子夠寬才看得到數字 */
+label:has(.duration-boxes) { grid-column: 1 / -1; }
+.duration-boxes { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%; font-weight: 400; white-space: nowrap; }
+/* .form-grid-member input 預設寬 100%、左右留白大，格子一窄數字就被擠掉，所以這裡固定寬度、拿掉上下箭頭 */
+.duration-boxes input[type="number"] {
+    flex: 0 1 110px; width: 110px; min-width: 76px; padding: 10px 8px;
+    font-size: 18px; text-align: center; -moz-appearance: textfield; appearance: textfield;
+}
+.duration-boxes input::-webkit-inner-spin-button, .duration-boxes input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

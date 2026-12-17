@@ -59,6 +59,42 @@ def estimate_leg(km):
             "distance_km": round(km, 2), "distance_label": distance_label(km), "estimated_by": "rule"}
 
 
+# 各交通方式的估算參數：速度(公里/小時，含停靠與等紅燈後的平均)、固定耗時(分鐘，等車、上下車、找路、過安檢)、繞路係數(實際路程 ÷ 直線距離)。
+# 這是粗略估算，不是即時路況；改了交通方式時，行程頁會依距離重新估算「交通／移動時間」，使用者還是可以自己修改。
+# keywords 是使用者自己輸入交通方式時用來辨識的字(先比對到的優先)；verb 是項目名稱裡的說法(「搭公車前往」「開車前往」)。行程頁的前端直接讀這份，數字不會兩邊不一致。
+TRANSPORT_MODELS = [
+    {"key": "walk", "verb": "步行", "label": "步行", "keywords": ["步行", "走路", "徒步"], "speed": 4.5, "overhead": 2, "road": 1.3},
+    {"key": "bike", "verb": "騎腳踏車", "label": "腳踏車", "keywords": ["腳踏車", "自行車", "單車", "youbike", "ubike"], "speed": 14, "overhead": 3, "road": 1.3},
+    {"key": "scooter", "verb": "騎機車", "label": "機車", "keywords": ["機車", "摩托車"], "speed": 30, "overhead": 3, "road": 1.3},
+    {"key": "taxi", "verb": "搭計程車", "label": "計程車", "keywords": ["計程車", "taxi", "uber", "叫車"], "speed": 35, "overhead": 6, "road": 1.3},
+    {"key": "car", "verb": "開車", "label": "開車", "keywords": ["開車", "自駕", "租車"], "speed": 40, "overhead": 5, "road": 1.3},
+    {"key": "bus", "verb": "搭公車", "label": "公車", "keywords": ["公車", "巴士"], "speed": 18, "overhead": 10, "road": 1.3},
+    {"key": "metro", "verb": "搭捷運", "label": "捷運／地鐵", "keywords": ["捷運", "地鐵", "mrt", "輕軌"], "speed": 30, "overhead": 8, "road": 1.2},
+    {"key": "coach", "verb": "搭客運", "label": "客運", "keywords": ["客運"], "speed": 45, "overhead": 15, "road": 1.3},
+    {"key": "train", "verb": "搭火車", "label": "火車", "keywords": ["火車", "台鐵", "臺鐵", "電車"], "speed": 55, "overhead": 15, "road": 1.2},
+    {"key": "hsr", "verb": "搭高鐵", "label": "高鐵", "keywords": ["高鐵", "新幹線"], "speed": 150, "overhead": 30, "road": 1.15},
+    {"key": "ferry", "verb": "搭船", "label": "船", "keywords": ["渡輪", "輪船", "遊船", "搭船", "船"], "speed": 25, "overhead": 20, "road": 1.1},
+    {"key": "plane", "verb": "搭飛機", "label": "飛機", "keywords": ["飛機", "航班", "機票"], "speed": 600, "overhead": 120, "road": 1.0},
+]
+
+
+def match_transport_model(text):
+    """使用者填的交通方式文字 → 估算參數；認不出來回傳 None。"""
+    text = (text or "").strip().lower()
+    if not text:
+        return None
+    return next((m for m in TRANSPORT_MODELS if any(k.lower() in text for k in m["keywords"])), None)
+
+
+def estimate_minutes(method_text, km):
+    """這個交通方式走 km 公里(直線距離)大約要幾分鐘；認不出交通方式回傳 None。前端用同一個公式。"""
+    model = match_transport_model(method_text)
+    if model is None or km is None or km < 0:
+        return None
+    floor = model["overhead"] if model["key"] == "plane" else 3
+    return max(floor, round(model["overhead"] + km * model["road"] / model["speed"] * 60))
+
+
 # ---------- 排序 ----------
 
 def _route_length(points):
@@ -323,12 +359,13 @@ def find_nearby_accommodations(cursor, origin, country_id, radius_km=5, limit=6)
 
 # ---------- 預算估算 ----------
 
-def estimate_budget(itinerary, people, nights, lodging_prices, tier="mid"):
+def estimate_budget(itinerary, people, nights, lodging_prices, tier="mid", night_factors=None):
     """依已排入的行程估算預算（新臺幣）。
 
     itinerary：行程項目，需含 item_type、estimated_cost、ticket_price、price_level、price_per_night、
               lat、lng、itinerary_date、accommodation_id。
     lodging_prices：每晚的住宿單價（已排入或推薦住宿的房價），沒有的晚上用 tier 參考價。
+    night_factors：每晚的房價倍率(例如假日前夕 1.6)，沒給就都是 1。已經安排好、有實際價格的住宿呼叫端自己給 1，不會被加價。
     """
     people = max(1, int(people or 1))
     rooms = ceil(people / 2)
@@ -358,15 +395,21 @@ def estimate_budget(itinerary, people, nights, lodging_prices, tier="mid"):
             previous_by_day[day] = coords
     lodging = 0.0
     reference_nights = 0
+    peak_nights = 0
     for night in range(nights):
         price = lodging_prices[night] if night < len(lodging_prices) else None
+        factor = night_factors[night] if night_factors and night < len(night_factors) else 1
+        if factor != 1:
+            peak_nights += 1
         if price:
-            lodging += float(price) * rooms
+            lodging += float(price) * factor * rooms
         else:
-            lodging += tier_price * rooms
+            lodging += tier_price * factor * rooms
             reference_nights += 1
     if reference_nights:
         notes.append(f"有 {reference_nights} 晚沒有房價資料，以每房每晚約 NT$ {tier_price:,} 估算。")
+    if peak_nights:
+        notes.append(f"其中 {peak_nights} 晚的隔天放假(週末、連假)，房價通常比平日貴，以平日價 × {max(night_factors):g} 估算；已經安排好的住宿以你填的價格為準。")
     meal_days = len({item.get("itinerary_date") for item in itinerary}) or max(nights, 1)
     restaurant_count = sum(1 for item in itinerary if item.get("item_type") == "restaurant")
     if restaurant_count < meal_days * 2:

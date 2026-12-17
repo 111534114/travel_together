@@ -10,6 +10,7 @@ from booking_search import (
     AIRCRAFT_ORDER, TRAIN_TYPE_LABELS, apply_facets, apply_time_band, apply_value_range, booking_bp, facet_options,
     filter_prices, mark_saved_live_trains, price_buckets, price_range, time_band_options, value_range,
 )
+import smart_trip  # 行程頁的交通時間估算參數
 import continents  # 洲名 → 國家清單
 from currency_list import COMMON_CURRENCIES, CURRENCY_LIST, CURRENCY_NAMES  # 幣別選單的貨幣清單(照 Trip.com)
 import link_check  # 飯店官網連結檢查
@@ -44,6 +45,7 @@ from content_admin_permissions import CONTENT_ADMIN_ACTIONS, content_admin_can
 from blueprints.member import ISSUE_PREFIX, member_bp, _fetch_featured_public_trips  # 匯入會員功能的藍圖
 from blueprints.line_webhook import line_webhook_bp  # 匯入 LINE 官方帳號 webhook 的藍圖
 from blueprints.booking_compare import booking_compare_bp  # 匯入機票＋住宿比價的藍圖
+from blueprints.trip_photos import trip_photos_bp  # 匯入行程相簿的藍圖
 from blueprints.trip_assistant import trip_assistant_bp  # 匯入行程助理(行程頁 AI 聊天)的藍圖
 from blueprints.home_banners import fetch_active_banners, home_banners_bp  # 匯入首頁輪播圖(跑馬燈)後台與首頁查詢
 from activity_log import ACTION_LABELS, log_action
@@ -179,6 +181,7 @@ def _parse_outbound_item(raw):
     }
 
 
+app.jinja_env.globals["transport_models"] = smart_trip.TRANSPORT_MODELS  # 行程頁依交通方式估算移動時間用
 app.jinja_env.globals["public_url"] = public_url
 app.jinja_env.globals["flight_trip_item"] = flight_trip_item
 app.jinja_env.globals["live_flight_favorite"] = live_flight_favorite
@@ -186,6 +189,16 @@ app.jinja_env.globals["live_hotel_favorite"] = live_hotel_favorite
 app.jinja_env.globals["line_add_friend_url"] = line_messaging.add_friend_url()  # LINE 官方帳號加好友連結，會員首頁與個人資料頁共用
 app.jinja_env.globals["line_qr_code_url"] = line_messaging.qr_code_url()  # LINE 官方帳號加好友 QR Code 圖片網址
 app.jinja_env.globals["station_label"] = lambda name: tdx_trains.normalize_station(name) if name and name.isascii() else name  # 車票結果頁顯示站名：英文輸入換成中文
+def duration_zh(minutes):
+    """交通／移動時間的顯示：60 分鐘以內寫「45 分鐘」，超過 60 分鐘寫「5 小時 1 分鐘」。"""
+    total = int(minutes or 0)
+    if total <= 60:
+        return f"{total} 分鐘"
+    hours, rest = divmod(total, 60)
+    return f"{hours} 小時 {rest} 分鐘" if rest else f"{hours} 小時"
+
+
+app.jinja_env.filters["duration_zh"] = duration_zh
 app.jinja_env.filters["hm"] = format_hm  # 註冊成樣板過濾器，任何頁面都能直接用 {{ 值 | hm }} 把 TIME 欄位格式化成 HH:MM
 app.jinja_env.filters["weekday_cn"] = lambda d: "一二三四五六日"[d.weekday()] if d else ""  # DATE 欄位轉成中文星期（一～日），例如旅遊手冊的日期顯示
 app.jinja_env.globals["content_admin_can"] = content_admin_can
@@ -231,6 +244,7 @@ app.register_blueprint(friend_groups_admin_bp)  # 註冊交友揪團(後台審�
 app.register_blueprint(member_bp)  # 註冊會員功能路由
 app.register_blueprint(trip_assistant_bp)  # 註冊行程助理(AI 聊天)路由
 app.register_blueprint(booking_compare_bp)  # 註冊機票＋住宿比價路由
+app.register_blueprint(trip_photos_bp)  # 註冊行程相簿(上傳、刪除照片)路由
 app.register_blueprint(line_webhook_bp)  # 註冊 LINE 官方帳號 webhook 路由
 
 

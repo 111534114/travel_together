@@ -91,7 +91,7 @@
         </div>
         <h3>{{ item.title }}</h3>
         {% if item.address %}<p class="ai-draft-address">{{ item.address }}</p>{% endif %}
-        {% if item.transport_method %}<p class="ai-draft-address">建議移動：{{ item.transport_method }}{% if item.transport_minutes %}，約 {{ item.transport_minutes }} 分鐘{% endif %}</p>{% endif %}
+        {% if item.transport_method %}<p class="ai-draft-address">建議移動：{{ item.transport_method }}{% if item.transport_minutes %}，約 {{ item.transport_minutes|duration_zh }}{% endif %}</p>{% endif %}
         {% if item.estimated_cost %}<p class="ai-draft-cost">預估費用：新臺幣 {{ item.estimated_cost }} 元</p>{% endif %}
         {% if item.notes %}<p class="ai-draft-notes">{{ item.notes }}</p>{% endif %}
       </article>

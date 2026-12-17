@@ -59,7 +59,7 @@ class LineWebhookTests(unittest.TestCase):
             "type": "message",
             "replyToken": "reply-token",
             "source": {"type": "user", "userId": "U123"},
-            "message": {"type": "image"},
+            "message": {"type": "sticker"},
         }]}
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         with patch("line_messaging.LINE_BOT_CHANNEL_SECRET", secret), \
@@ -70,6 +70,26 @@ class LineWebhookTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertIn("看不懂", reply.call_args.args[1])
+
+    def test_image_goes_to_trip_album_and_silent_replies_are_skipped(self):
+        secret = "test-secret"
+        payload = {"events": [{
+            "type": "message", "replyToken": "reply-token",
+            "source": {"type": "user", "userId": "U123"},
+            "message": {"type": "image", "id": "555"},
+        }]}
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        for album_reply, expect_reply in (("✅ 已加入「東京行」相簿。", True), (None, False)):
+            with patch("line_messaging.LINE_BOT_CHANNEL_SECRET", secret), \
+                 patch("blueprints.line_webhook.line_photos.handle_image", return_value=album_reply) as handle, \
+                 patch("blueprints.line_webhook.line_messaging.reply_message") as reply:
+                response = self.client.post(
+                    "/line/webhook", data=body, content_type="application/json",
+                    headers={"X-Line-Signature": signature(secret, body)},
+                )
+            self.assertEqual(response.status_code, 200)
+            handle.assert_called_once_with("U123", "555")
+            self.assertEqual(reply.called, expect_reply)
 
     def test_command_keyword_inside_sentence(self):
         self.assertEqual(normalize("我想看" + NEXT_TRIP), NEXT_TRIP)

@@ -16,22 +16,102 @@ from mysql.connector import Error
 
 import currency_rates
 from db import get_db_connection
+from currency_list import CURRENCY_LIST
 import ledger
 import line_flex as flex
 
 
+def _unit_words():
+    """記帳時金額後面可以接的「單位詞」→ 幣別代碼：所有幣別的中文名稱(去掉括號裡的符號)，加上大家平常的講法。
+    「元」「塊」就是新台幣；「港元」「美元」「日元」這種比較長的一定要先比對，不然會被當成「元」。"""
+    words = {}
+    for code, label in CURRENCY_LIST:
+        words[re.split(r"[（(]", label)[0].strip()] = code
+    words.update({
+        "元": "TWD", "元整": "TWD", "塊": "TWD", "塊錢": "TWD", "圓": "TWD", "台幣": "TWD", "臺幣": "TWD", "新臺幣": "TWD", "NT": "TWD",
+        "日圓": "JPY", "日幣": "JPY", "韓幣": "KRW", "韓圜": "KRW", "韓圓": "KRW", "美金": "USD", "美圓": "USD",
+        "港元": "HKD", "澳幣": "AUD", "澳元": "AUD", "新幣": "SGD", "新加坡幣": "SGD", "馬幣": "MYR", "令吉": "MYR",
+        "人民币": "CNY", "泰幣": "THB", "紐幣": "NZD", "紐西蘭元": "NZD", "新西蘭幣": "NZD", "加元": "CAD", "瑞郎": "CHF",
+        "越南幣": "VND", "歐": "EUR", "英": "GBP",
+    })
+    words.pop("歐", None)
+    words.pop("英", None)  # 單一個字太容易誤判，不收
+    return dict(sorted(words.items(), key=lambda item: -len(item[0])))
+
+
+# 金額前面的幣別符號(NFKC 會把全形的「￥」轉成「¥」)。單獨的「$」維持原本的規則算新台幣；
+# 「¥」在台灣多半指日圓，要記人民幣請寫「人民幣」「RMB」或「CNY」。
+PREFIX_SYMBOLS = {
+    "NT$": "TWD", "$": "TWD", "US$": "USD", "HK$": "HKD", "AU$": "AUD", "A$": "AUD", "SG$": "SGD", "S$": "SGD",
+    "NZ$": "NZD", "CA$": "CAD", "C$": "CAD", "CN¥": "CNY", "RMB": "CNY", "€": "EUR", "£": "GBP", "₩": "KRW", "¥": "JPY",
+}
+_PREFIX_PATTERN = "|".join(re.escape(sym) for sym in sorted(PREFIX_SYMBOLS, key=len, reverse=True))
+
+UNIT_WORDS = _unit_words()
+_UNIT_PATTERN = "|".join(re.escape(word) for word in UNIT_WORDS)  # 已依長度由長到短排好
+
+_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000}
+_PLAIN_AMOUNT = re.compile(r"[0-9][0-9,]*(?:\.[0-9]{1,2})?")
+
+
+def parse_amount(text):
+    """金額文字 → Decimal，看不懂回傳 None。可以是 1,200、200.5，也可以是 2千、兩千、兩千五、一萬二、1.5萬、一百二十五。
+    口語的省略寫法：最後一個數字是前一個單位的下一位(兩千五＝2500、三百五＝350、一萬二＝12000)；中間有「零」就不是省略(一千零五＝1005)。
+    單獨的國字數字(例如「二」「二五」)沒有十百千萬，不當成金額，避免把品名裡的字誤認成錢。"""
+    text = text.replace(",", "").replace("万", "萬").replace("两", "兩")
+    if _PLAIN_AMOUNT.fullmatch(text):
+        return Decimal(text)
+    if not any(ch in text for ch in "十百千萬"):
+        return None
+    total = section = Decimal(0)
+    number = None
+    last_unit, zero_seen, i = None, False, 0
+    while i < len(text):
+        ch = text[i]
+        if ch.isdigit() or ch == ".":
+            j = i
+            while j < len(text) and (text[j].isdigit() or text[j] == "."):
+                j += 1
+            try:
+                number = Decimal(text[i:j])
+            except InvalidOperation:
+                return None
+            i = j
+            continue
+        if ch in _CN_DIGITS:
+            if ch in "零〇":
+                zero_seen = True
+            number = Decimal(_CN_DIGITS[ch])
+        elif ch in _CN_UNITS:
+            section += (number if number is not None else Decimal(1)) * _CN_UNITS[ch]
+            last_unit, number = _CN_UNITS[ch], None
+        elif ch == "萬":
+            total += (section + (number or Decimal(0)) or Decimal(1)) * 10000
+            section, number, last_unit, zero_seen = Decimal(0), None, 10000, False
+        else:
+            return None
+        i += 1
+    if number is not None:
+        if last_unit and not zero_seen and number < 10:
+            section += number * last_unit / 10  # 兩千五：5 是「百」位
+        else:
+            section += number
+    return total + section
+
+
 COMMAND = re.compile(r"^\s*(?:請\s*)?(?:幫我\s*)?記(?:一筆)?帳\s*[:：]?\s*")
 AMOUNT_AT_END = re.compile(
-    r"(?<![0-9,.\-])(?:(?P<prefix>NT\$|\$|[A-Za-z]{3})\s*)?"
-    r"(?P<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*"
-    r"(?P<suffix>[A-Za-z]{3}|元|塊(?:錢)?|日圓|日元)?\s*$",
+    r"(?<![0-9,.\-])(?:(?P<prefix>" + _PREFIX_PATTERN + r"|[A-Za-z]{3})\s*)?"
+    r"(?P<amount>[0-9零〇一二兩两三四五六七八九十百千萬万][0-9,.零〇一二兩两三四五六七八九十百千萬万]*)\s*"
+    r"(?P<suffix>" + _UNIT_PATTERN + r"|[A-Za-z]{3})?\s*$",
     re.IGNORECASE,
 )
 POSTBACK = re.compile(r"^lineledger:([0-9a-f]{16}):(trip|payer|split|confirm|cancel)(?::([A-Za-z0-9_-]{1,20}))?$")
 PREFIX = "line_ledger_"
 EXPIRY_SECONDS = 15 * 60
 MAX_CHOICES = 10
-USAGE = ("可以輸入「記帳 午餐300」、「記帳 午餐 300 JPY」，也可以說「午餐花了300元」。"
+USAGE = ("可以輸入「記帳 午餐300」、「記帳 午餐 300 JPY」，也可以說「午餐花了300元」、「晚餐 2000 日圓」、「伴手禮 20 美金」，金額也可以寫「兩千」「2千5」「一萬二」。"
          "接著選旅程、付款人及分攤方式，最後按確認。")
 
 
@@ -54,18 +134,15 @@ def parse_request(text):
     name = (name_part[:natural.start()] if natural else name_part).strip(" \t:：，,。")
     if not name or len(name) > 60:
         return None
-    try:
-        amount = Decimal(match.group("amount").replace(",", ""))
-    except InvalidOperation:
+    amount = parse_amount(match.group("amount"))
+    if amount is None:
         return None
     if amount <= 0 or amount > Decimal("99999999"):
         return None
     prefix = (match.group("prefix") or "").upper()
     suffix = (match.group("suffix") or "").upper()
-    currency_names = {"NT$": "TWD", "$": "TWD", "元": "TWD", "塊": "TWD", "塊錢": "TWD",
-                      "日圓": "JPY", "日元": "JPY"}
-    prefix = currency_names.get(prefix, prefix)
-    suffix = currency_names.get(suffix, suffix)
+    prefix = PREFIX_SYMBOLS.get(prefix, prefix)
+    suffix = UNIT_WORDS.get(match.group("suffix") or "", suffix)  # 中文單位詞換成幣別代碼(英文代碼維持原樣)
     if prefix and suffix and prefix != suffix:
         return None
     currency = prefix or suffix

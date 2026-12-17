@@ -1,0 +1,20 @@
+.tp-upload { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 6px; }
+.tp-upload input[type="file"] { flex: 1 1 240px; min-width: 0; }
+.tp-upload input[type="text"] { flex: 2 1 240px; min-width: 0; padding: 9px 12px; border: 1px solid #C6DCDF; border-radius: 8px; font: inherit; }
+.tp-tip { margin: 0 0 14px; font-size: 13px; }
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.tp-item { position: relative; margin: 0; overflow: hidden; background: #fff; border: 1px solid #E1EBEC; border-radius: 12px; box-shadow: 0 4px 14px rgba(45, 37, 68, .06); }
+.tp-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #EAF3F4; }
+.tp-item figcaption { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px 11px; font-size: 14px; }
+.tp-item figcaption small { color: #708284; font-size: 12px; }
+.tp-item form { margin: 0; }
+.tp-delete { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; color: #fff; background: rgba(35, 55, 58, .65); border: 0; border-radius: 50%; font-size: 13px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.tp-item:hover .tp-delete, .tp-delete:focus-visible { opacity: 1; }
+.tp-delete:hover { background: #B23B3B; }
+@media (hover: none) { .tp-delete { opacity: 1; } }
+
+.tp-my-albums { margin: 0 0 30px; }
+.tp-my-albums h2, .tp-public-title { margin: 0 0 12px; font-size: 20px; }
+.tp-my-albums h2 small, .tp-public-title small { margin-left: 8px; color: #708284; font-size: 13px; font-weight: 500; }
+a.tp-album-card { display: block; color: inherit; text-decoration: none; }
+a.tp-album-card:hover { box-shadow: 0 8px 22px rgba(45, 37, 68, .14); }

@@ -2,6 +2,7 @@
 
 from datetime import date
 import json
+import random
 import re
 import time
 
@@ -14,6 +15,7 @@ from config import ANTHROPIC_API_KEY, GEMINI_API_KEY
 
 MODEL = "claude-haiku-4-5-20251001"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_503_RETRY_DELAYS = (2, 4)
 ITEM_TYPES = {"attraction", "restaurant", "accommodation", "transport", "shopping", "meeting", "free_time", "other"}
 TRANSPORT_METHODS = {"步行", "腳踏車", "自行車", "YouBike", "公車", "捷運／地鐵", "火車", "高鐵", "客運", "開車", "計程車", "飛機", "船"}
 
@@ -97,7 +99,7 @@ def generate_plan(user_request, country, city, start_date, end_date, people_coun
         f"總預算參考：{budget} TWD。旅客需求：{user_request}"
     )
     if GEMINI_API_KEY:
-        for attempt in range(2):
+        for attempt in range(len(GEMINI_503_RETRY_DELAYS) + 1):
             try:
                 response = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
@@ -107,10 +109,10 @@ def generate_plan(user_request, country, city, start_date, end_date, people_coun
                     timeout=35,
                 )
                 if response.status_code == 503:
-                    if attempt == 0:
-                        time.sleep(2)
+                    if attempt < len(GEMINI_503_RETRY_DELAYS):
+                        time.sleep(GEMINI_503_RETRY_DELAYS[attempt] + random.uniform(0, 0.5))
                         continue
-                    raise ValueError("Google AI 目前繁忙（503），請稍後再試。")
+                    raise ValueError("Google AI 目前繁忙（503），已自動重試仍無法產生草稿。請稍後再試，已填內容會保留。")
                 if response.status_code == 429:
                     raise ValueError("Google AI 使用額度或呼叫次數已達上限（429），請稍後再試或檢查額度。")
                 response.raise_for_status()

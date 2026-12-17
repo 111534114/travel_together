@@ -307,12 +307,13 @@ class GroupFeatureTests(unittest.TestCase):
     def test_gemini_retries_503_then_reports_service_busy(self):
         unavailable = MagicMock(status_code=503)
         with patch("group_ai_planner.GEMINI_API_KEY", "test-gemini"), \
-             patch("group_ai_planner.requests.post", side_effect=[unavailable, unavailable]) as post, \
+             patch("group_ai_planner.requests.post", side_effect=[unavailable] * 3) as post, \
+             patch("group_ai_planner.random.uniform", return_value=0), \
              patch("group_ai_planner.time.sleep") as sleep:
             with self.assertRaisesRegex(ValueError, "目前繁忙（503）"):
                 generate_plan("景點", "台灣", "台北", date(2026, 12, 1), date(2026, 12, 2), 2, 1000)
-        self.assertEqual(post.call_count, 2)
-        sleep.assert_called_once_with(2)
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
 
     def test_gemini_retry_can_recover(self):
         unavailable = MagicMock(status_code=503)
@@ -325,6 +326,21 @@ class GroupFeatureTests(unittest.TestCase):
              patch("group_ai_planner.time.sleep"):
             plan = generate_plan("景點", "台灣", "台北", date(2026, 12, 1), date(2026, 12, 2), 2, 1000)
         self.assertEqual(post.call_count, 2)
+        self.assertEqual(plan["items"][0]["title"], "台北101")
+
+    def test_gemini_retry_can_recover_on_third_attempt(self):
+        unavailable = MagicMock(status_code=503)
+        recovered = MagicMock(status_code=200)
+        recovered.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps({
+            "items": [{"date": "2026-12-01", "type": "attraction", "title": "台北101"}]
+        })}]}}]}
+        with patch("group_ai_planner.GEMINI_API_KEY", "test-gemini"), \
+             patch("group_ai_planner.requests.post", side_effect=[unavailable, unavailable, recovered]) as post, \
+             patch("group_ai_planner.random.uniform", return_value=0), \
+             patch("group_ai_planner.time.sleep") as sleep:
+            plan = generate_plan("景點", "台灣", "台北", date(2026, 12, 1), date(2026, 12, 2), 2, 1000)
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
         self.assertEqual(plan["items"][0]["title"], "台北101")
 
     def test_saving_ai_draft_is_private_even_if_public_is_submitted(self):

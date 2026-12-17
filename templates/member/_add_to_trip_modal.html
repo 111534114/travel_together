@@ -164,6 +164,17 @@ window.estimateTransportMinutes = function (lat1, lng1, lat2, lng2, method) {
         if (form) {
             form.action = button.dataset.action;
             form.reset();
+            form.querySelectorAll('[data-osm-field]').forEach(field => field.remove());
+            if (button.dataset.osmRef) {
+                for (const key of ['name', 'ref', 'address']) {
+                    const field = document.createElement('input');
+                    field.type = 'hidden';
+                    field.name = 'osm_' + key;
+                    field.dataset.osmField = '';
+                    field.value = key === 'ref' ? button.dataset.osmRef : button.dataset[key];
+                    form.append(field);
+                }
+            }
             if (estimateHint) estimateHint.hidden = true;
             syncTimeFields();
             // 附近推薦沿用剛加入的行程與日期；一般加入仍預設同城市的行程。
@@ -178,8 +189,9 @@ window.estimateTransportMinutes = function (lat1, lng1, lat2, lng2, method) {
 
     function close() { modal.hidden = true; }
 
-    document.querySelectorAll('[data-add-to-trip]').forEach(function (button) {
-        button.addEventListener('click', function () { open(button); });
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-add-to-trip]');
+        if (button) open(button);
     });
     modal.querySelectorAll('[data-close-add-trip]').forEach(function (b) { b.addEventListener('click', close); });
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });

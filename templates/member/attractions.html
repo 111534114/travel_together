@@ -91,10 +91,50 @@
     </div>
 </dialog>
 
-{% if attractions %}
-<div class="trip-grid attraction-grid">
+<section class="nearby-panel" aria-labelledby="nearbyTitle">
+    <div class="nearby-toolbar">
+        <div class="nearby-heading">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7Z"/><circle cx="12" cy="12" r=".7"/>
+            </svg>
+            <div>
+                <h2 id="nearbyTitle">附近景點</h2>
+                <p role="status" id="nearbyStatus">依目前位置探索，直線距離僅供參考。</p>
+            </div>
+        </div>
+        <div class="nearby-controls">
+        <label>直線距離
+            <select id="nearbyRadius">
+                <option value="500">500 公尺內</option>
+                <option value="1000" selected>1 公里內</option>
+                <option value="3000">3 公里內</option>
+            </select>
+        </label>
+        <label>分類
+            <select id="nearbyKind">
+                <option value="">全部</option>
+                <option>景點</option><option>美食</option><option>咖啡廳</option><option>公園</option>
+            </select>
+        </label>
+        <button class="member-btn primary" type="button" id="locateNearby">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/>
+            </svg>探索附近
+        </button>
+        <button class="member-btn ghost" type="button" id="resetNearby" disabled>恢復原排序</button>
+        </div>
+    </div>
+    {% if not favorites_only %}
+    <div class="nearby-source">
+        <label><input type="checkbox" role="switch" id="includeOsm" checked>同時搜尋 OpenStreetMap</label>
+        <span>開啟後，搜尋時會由平台將約略位置轉交 Overpass，結果快取 5 分鐘。地區與關鍵字僅篩選平台景點。</span>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    </div>
+    {% endif %}
+</section>
+<div class="trip-grid attraction-grid" id="nearbyGrid" data-search="{{ url_for('member.nearby_osm') }}" data-action="{{ url_for('member.add_attraction_to_trip', attraction_id=None) }}">
     {% for a in attractions %}
-    <div class="attraction-card-member">
+    <div class="attraction-card-member" data-lat="{{ a.latitude }}" data-lng="{{ a.longitude }}" data-category="{{ a.category_name or '' }}">
         {% if a.is_popular %}<span class="popular-badge" title="由內容管理員精選，非排行榜名次">精選</span>{% endif %}
         <a href="{{ url_for('member.attraction_detail', attraction_id=a.attraction_id) }}" class="attraction-card-link">
             <div class="card-art attraction-art">
@@ -103,6 +143,7 @@
             <div class="card-content">
                 <p>{{ a.country }} · {{ a.city }}{% if a.category_name %} · {{ a.category_name }}{% endif %}</p>
                 <h3>{{ a.name }}</h3>
+                <strong data-distance hidden></strong>
                 <footer><span>{{ a.address or '地址未提供' }}</span><strong>{{ 'NT$ {:,.0f}'.format(a.ticket_price) if a.ticket_price else '免費' }}</strong></footer>
             </div>
         </a>
@@ -118,8 +159,10 @@
     </div>
     {% endfor %}
 </div>
-{% else %}
-<div class="empty-member">
+<button hidden class="member-btn outline" id="nearbyMore" type="button" style="display:none">顯示更多地點</button>
+<script defer src="{{ url_for('static', filename='js/nearby-explore.js', v=2) }}"></script>
+{% if not attractions %}
+<div class="empty-member" id="nearbyEmpty">
     <div>✦</div>
     <h2>{{ '還沒有收藏的景點' if favorites_only else '找不到符合條件的景點' }}</h2>
     <p>{{ '去逛逛景點，把喜歡的加進收藏吧。' if favorites_only else '試試看調整關鍵字或國家、城市篩選。' }}</p>

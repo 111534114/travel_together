@@ -217,11 +217,15 @@
         {% if my_groups %}
         <div class="trip-grid">
             {% for group in my_groups %}
-            <article class="trip-card companion-panel-clickable" onclick="window.location.href='{{ url_for('friend_groups.manage_group', group_id=group.group_id) }}'">
+            <article class="trip-card">
                 <div class="trip-content">
                     <h3>{{ group.title }}</h3>
                     <p class="location">{{ group.event_date }}{% if group.location %} · {{ group.location }}{% endif %}</p>
                     <div class="trip-details"><span>{{ group.member_count }}{% if group.capacity %} / {{ group.capacity }}{% endif %} 人</span>{% if group.pending_count %}<span>{{ group.pending_count }} 筆待審核</span>{% endif %}<span class="status-tag">{{ group.display_status }}</span></div>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
+                        <a class="member-btn primary small" href="{{ url_for('friend_groups.group_detail', group_id=group.group_id) }}">查看揪團詳情</a>
+                        <a class="member-btn outline small" href="{{ url_for('friend_groups.manage_group', group_id=group.group_id) }}">管理揪團</a>
+                    </div>
                 </div>
             </article>
             {% endfor %}

@@ -18,6 +18,7 @@ from attraction_rankings import TAIWAN_COUNTIES, count_attraction_rankings, fetc
 from restaurant_rankings import fetch_restaurant_rankings
 from accommodation_rankings import fetch_accommodation_rankings
 from nearby_attractions import find_nearby_attractions
+from nearby_osm import search_osm
 from notification_preferences import NOTIFICATION_CATEGORIES, get_preferences, save_preferences, send_notification
 import trip_preferences
 import pref_plan_votes
@@ -1554,6 +1555,24 @@ def delete_attraction_post(attraction_id, post_id):
     return redirect(target)
 
 
+@member_bp.post("/attractions/nearby")
+def nearby_osm():
+    payload = request.get_json(silent=True)
+    try:
+        lat, lon, radius = payload["lat"], payload["lon"], payload["radius"]
+        if any(type(v) not in (int, float) for v in (lat, lon, radius)):
+            raise ValueError
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180 and radius in (500, 1000, 3000)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        return jsonify(error="invalid"), 400
+    elements, error = search_osm(round(lat, 3), round(lon, 3), int(radius))
+    if error:
+        return jsonify(error=error), 504 if error == "timeout" else 503
+    return jsonify(elements=elements)
+
+
+@member_bp.route("/attractions/osm/add-to-trip", defaults={"attraction_id": None}, methods=["POST"])
 @member_bp.route("/attractions/<int:attraction_id>/add-to-trip", methods=["POST"])
 @login_required("member")
 def add_attraction_to_trip(attraction_id):
@@ -1583,9 +1602,19 @@ def add_attraction_to_trip(attraction_id):
             flash("你沒有編輯這個行程的權限。", "error"); return redirect(next_url)
         if not trip["start_date"] <= day_value <= trip["end_date"]:
             flash(f"日期必須在行程期間內（{trip['start_date']} ～ {trip['end_date']}）。", "error"); return redirect(next_url)
-        cursor.execute("""SELECT name, address, ticket_price FROM attractions
-                          WHERE attraction_id=%s AND status='active' AND deleted_at IS NULL""", (attraction_id,))
-        attraction = cursor.fetchone()
+        if attraction_id is None:
+            name = request.form.get("osm_name", "").strip()
+            ref = request.form.get("osm_ref", "")
+            if not name or len(name) > 150 or not re.fullmatch(r"(node|way|relation)/[1-9][0-9]{0,19}", ref):
+                flash("外部地點資料不完整，請重新搜尋。", "error")
+                return redirect(next_url)
+            address = request.form.get("osm_address", "").strip()[:150]
+            source = f"© OpenStreetMap contributors https://www.openstreetmap.org/{ref}"
+            attraction = {"name": name, "address": f"{address} {source}".strip(), "ticket_price": None}
+        else:
+            cursor.execute("""SELECT name, address, ticket_price FROM attractions
+                              WHERE attraction_id=%s AND status='active' AND deleted_at IS NULL""", (attraction_id,))
+            attraction = cursor.fetchone()
         if not attraction:
             flash("找不到這個景點，或已被下架。", "error"); return redirect(next_url)
         cursor.execute("SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM itineraries WHERE trip_id=%s AND itinerary_date=%s", (trip["trip_id"], day_value))

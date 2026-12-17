@@ -2701,7 +2701,7 @@ def ai_plan():
                 raise ValueError("請填寫有效的日期、人數與預算。") from error
             if not country_raw.isdigit() or not city_raw.isdigit() or not _city_matches_country(cursor, country_raw, city_raw):
                 raise ValueError("請選擇有效的國家與城市。")
-            if start_date < date.today() or end_date < start_date or (end_date - start_date).days > 6:
+            if start_date < _taipei_now().date() or end_date < start_date or (end_date - start_date).days > 6:
                 raise ValueError("AI 規劃目前支援從今天起、最多 7 天的行程。")
             if not 1 <= people_count <= 30 or not 0 <= budget <= 100_000_000 or not user_request:
                 raise ValueError("請填寫需求，並確認人數與預算在有效範圍內。")
@@ -2744,7 +2744,7 @@ def ai_plan():
         return render_template("member/friend_groups/ai_plan.html", countries=countries, cities=cities,
                                world_continents=WORLD_CONTINENTS,
                                draft=draft, ai_ready=bool(GEMINI_API_KEY or ANTHROPIC_API_KEY), form_values=form_values,
-                               form_error=None, auto_submit=auto_submit)
+                               form_error=None, auto_submit=auto_submit, today=_taipei_now().date().isoformat())
     except ValueError as error:
         connection.rollback()
         message = str(error)
@@ -2757,7 +2757,7 @@ def ai_plan():
         return render_template("member/friend_groups/ai_plan.html", countries=countries, cities=cities,
                                world_continents=WORLD_CONTINENTS,
                                draft=None, ai_ready=bool(GEMINI_API_KEY or ANTHROPIC_API_KEY), form_values=form_values,
-                               form_error=message), 400
+                               form_error=message, today=_taipei_now().date().isoformat()), 400
     flash(message, "error")
     return redirect(url_for("friend_groups.ai_plan"))
 

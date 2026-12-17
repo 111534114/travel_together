@@ -44,8 +44,8 @@
         <small>可依大洲、國家、地區與城市逐層選擇；留空時會從旅行需求推測。只選國家時，系統會自動挑選一個城市。</small>
       </div>
       <script type="application/json" id="aiRegionData">{{ {"continents": world_continents, "countries": countries, "cities": cities} | tojson }}</script>
-      <label>出發日期<input type="date" name="start_date" value="{{ form_values.get('start_date', '') }}"></label>
-      <label>結束日期（最多 7 天）<input type="date" name="end_date" value="{{ form_values.get('end_date', '') }}"></label>
+      <label>出發日期<input type="date" name="start_date" min="{{ today }}" value="{{ form_values.get('start_date', '') }}"></label>
+      <label>結束日期（最多 7 天）<input type="date" name="end_date" min="{{ form_values.get('start_date') if form_values.get('start_date', '') > today else today }}" value="{{ form_values.get('end_date', '') }}"></label>
       <label>人數 *<input type="number" name="people_count" min="1" max="30" value="{{ form_values.get('people_count', '2') }}" required></label>
       <label>總預算參考（新臺幣）<input type="number" name="budget" min="0" value="{{ form_values.get('budget', '0') }}"></label>
       <fieldset class="span-2 ai-planning-mode">
@@ -128,6 +128,34 @@
     var city = document.getElementById('aiCity');
     var button = document.getElementById('aiPlanSubmit');
     var status = document.getElementById('aiPlanStatus');
+    var startDate = form.elements.start_date;
+    var endDate = form.elements.end_date;
+    function taipeiToday() {
+      var parts = new Intl.DateTimeFormat('en-US', {timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
+      var values = {};
+      parts.forEach(function (part) { values[part.type] = part.value; });
+      return values.year + '-' + values.month + '-' + values.day;
+    }
+    function syncDateLimits(clearInvalidEnd) {
+      var today = taipeiToday();
+      startDate.min = today;
+      endDate.min = startDate.value && startDate.value > today ? startDate.value : today;
+      if (startDate.value) {
+        var lastDay = new Date(startDate.value + 'T00:00:00Z');
+        lastDay.setUTCDate(lastDay.getUTCDate() + 6);
+        endDate.max = lastDay.toISOString().slice(0, 10);
+      } else {
+        endDate.removeAttribute('max');
+      }
+      if (clearInvalidEnd && endDate.value &&
+          (endDate.value < endDate.min || (endDate.max && endDate.value > endDate.max))) {
+        endDate.value = '';
+      }
+    }
+    startDate.addEventListener('change', function () { syncDateLimits(true); });
+    startDate.addEventListener('focus', function () { syncDateLimits(false); });
+    endDate.addEventListener('focus', function () { syncDateLimits(false); });
+    syncDateLimits(false);
     var allCities = Array.prototype.slice.call(city.options);
     var countryOptions = Array.prototype.slice.call(document.querySelectorAll('#aiCountrySuggestions option'));
     var regionData = JSON.parse(document.getElementById('aiRegionData').textContent);

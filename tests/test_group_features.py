@@ -233,13 +233,16 @@ class GroupFeatureTests(unittest.TestCase):
                  patch("blueprints.friend_groups.get_countries", return_value=[]), \
                  patch("blueprints.friend_groups.get_cities", return_value=[]), \
                  patch("blueprints.friend_groups.ANTHROPIC_API_KEY", ""), \
-                 patch("blueprints.friend_groups.GEMINI_API_KEY", ""):
+                 patch("blueprints.friend_groups.GEMINI_API_KEY", ""), \
+                 patch("blueprints.friend_groups._taipei_now", return_value=datetime(2026, 12, 17, 12)):
                 html = ai_plan()
         self.assertIn("智慧規劃尚未啟用", html)
         self.assertIn("伺服器尚未設定智慧規劃服務金鑰", html)
         self.assertIn('disabled aria-describedby="aiPlanStatus"', html)
         self.assertIn('name="country_name"', html)
         self.assertIn('id="aiCountrySuggestions"', html)
+        self.assertIn('name="start_date" min="2026-12-17"', html)
+        self.assertIn('name="end_date" min="2026-12-17"', html)
 
     def test_ai_plan_region_picker_uses_existing_destination_fields(self):
         connection = MagicMock()
@@ -282,6 +285,28 @@ class GroupFeatureTests(unittest.TestCase):
         self.assertIn("AI 草稿資料表尚未建立", response)
         self.assertIn("景點與美食", response)
         matches.assert_called_once_with(cursor, "1", "2")
+        generate.assert_not_called()
+
+    def test_ai_plan_rejects_past_date_in_taipei_before_external_ai(self):
+        cursor = MagicMock()
+        connection = MagicMock()
+        connection.cursor.return_value = cursor
+        form = {"country_name": "日本", "city_id": "2", "start_date": "2026-12-16",
+                "end_date": "2026-12-17", "people_count": "2", "budget": "1000",
+                "user_request": "景點與美食"}
+        with app.test_request_context("/member/friend-groups/ai-plan", method="POST", data=form):
+            session.update(user_id=2, role="member")
+            with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
+                 patch("blueprints.friend_groups._has_line_bound", return_value=True), \
+                 patch("blueprints.friend_groups.get_countries", return_value=[{"country_id": 1, "name": "日本"}]), \
+                 patch("blueprints.friend_groups.get_cities", return_value=[{"city_id": 2, "country_id": 1, "name": "東京"}]), \
+                 patch("blueprints.friend_groups._city_matches_country", return_value=True), \
+                 patch("blueprints.friend_groups._taipei_now", return_value=datetime(2026, 12, 17, 12)), \
+                 patch("blueprints.friend_groups.GEMINI_API_KEY", "test-key"), \
+                 patch("blueprints.friend_groups.generate_plan") as generate:
+                response, status = ai_plan()
+        self.assertEqual(status, 400)
+        self.assertIn("從今天起", response)
         generate.assert_not_called()
 
     def test_ai_plan_rejects_country_name_outside_suggestions(self):

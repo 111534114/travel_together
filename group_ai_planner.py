@@ -18,6 +18,12 @@ GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_503_RETRY_DELAYS = (2, 4)
 ITEM_TYPES = {"attraction", "restaurant", "accommodation", "transport", "shopping", "meeting", "free_time", "other"}
 TRANSPORT_METHODS = {"步行", "腳踏車", "自行車", "YouBike", "公車", "捷運／地鐵", "火車", "高鐵", "客運", "開車", "計程車", "飛機", "船"}
+PLANNING_NEEDS = {
+    "no_car": "不開車，優先安排大眾運輸可到達的地點",
+    "with_senior": "同行有長輩，安排休息時間並避免過多階梯",
+    "short_walk": "每段步行盡量不超過 15 分鐘",
+    "rain_backup": "需要雨天可替換的室內備案",
+}
 
 
 def normalize_plan(payload, start_date, end_date):
@@ -63,6 +69,8 @@ def normalize_plan(payload, start_date, end_date):
             "address": str(entry.get("address") or "").strip()[:255] or None,
             "estimated_cost": round(cost),
             "notes": str(entry.get("notes") or "").strip()[:1000] or None,
+            "recommendation_reason": str(entry.get("recommendation_reason") or "").strip()[:280] or None,
+            "verification_note": str(entry.get("verification_note") or "").strip()[:280] or None,
             "transport_method": method or None, "transport_minutes": minutes,
         })
     if not items:
@@ -70,15 +78,30 @@ def normalize_plan(payload, start_date, end_date):
     return {"summary": str(payload.get("summary") or "").strip()[:1000], "items": items}
 
 
-def generate_plan(user_request, country, city, start_date, end_date, people_count, budget, low_carbon=False):
+def itinerary_notes(item):
+    """Keep new AI explanations in the existing itinerary notes column."""
+    parts = []
+    if item.get("recommendation_reason"):
+        parts.append(f"推薦原因：{item['recommendation_reason']}")
+    if item.get("verification_note"):
+        parts.append(f"待確認：{item['verification_note']}")
+    if item.get("notes"):
+        parts.append(f"備註：{item['notes']}" if parts else item["notes"])
+    return "\n".join(parts)[:1000] or None
+
+
+def generate_plan(user_request, country, city, start_date, end_date, people_count, budget, low_carbon=False,
+                  requirements=None):
     if not (GEMINI_API_KEY or ANTHROPIC_API_KEY):
         raise RuntimeError("尚未設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY，暫時無法使用 AI 規劃。")
+    selected_needs = [PLANNING_NEEDS[key] for key in (requirements or []) if key in PLANNING_NEEDS]
     prompt = (
         "你是旅遊行程草稿助手。所有顯示給旅客的內容請使用繁體中文。只回傳 JSON 物件，不要 Markdown。"
         "格式：{\"summary\":\"...\",\"items\":[{\"date\":\"YYYY-MM-DD\","
         "\"type\":\"attraction|restaurant|accommodation|transport|shopping|meeting|free_time|other\","
         "\"title\":\"...\",\"start_time\":\"HH:MM 或空字串\",\"address\":\"...\","
         "\"estimated_cost\":6500,\"cost_currency\":\"JPY\",\"notes\":\"...\","
+        "\"recommendation_reason\":\"...\",\"verification_note\":\"...\","
         "\"transport_method\":\"步行|腳踏車|公車|捷運／地鐵|火車|開車或空字串\","
         "\"transport_minutes\":15}]}。"
         "每一天安排景點、交通與住宿建議（當天往返可不排住宿），最多 35 筆。"
@@ -88,10 +111,15 @@ def generate_plan(user_request, country, city, start_date, end_date, people_coun
         "真的免費（例如免門票的寺廟、公園、自由散步）才填 0。"
         "這是行前預算參考，不是即時報價，請在 notes 簡短寫出估算依據（例如「門票約 ¥2,000／人」）。"
         "不要捏造即時班次、空房或宣稱已訂位；不確定的內容在 notes 標示須自行查證。"
+        "每一項都要填 recommendation_reason，具體說明為何符合旅客需求或旅程安排；"
+        "每一項都要填 verification_note，說明尚未核實且出發前應自行確認的營業時間、價格、交通、無障礙等資訊；"
+        "不得聲稱這些資訊已查證。若無特定資訊，請寫『營業時間、價格與交通請自行確認』。"
         "每個移動項目請填交通方式與到下一站的預估移動分鐘數；沒有移動則留空和 0。"
         + ("本次選擇低碳優先：同一天的景點盡量安排在相近區域，優先步行、腳踏車和大眾運輸；"
            "僅在合理可行時推薦，長距離或不安全路段不要強迫步行或騎車。"
            "在 notes 簡短說明交通建議，標示路線與時間仍需查證。" if low_carbon else "") +
+        ("額外旅行條件：" + "；".join(selected_needs) + "。無法完全符合時請在對應項目的 verification_note 明確指出。"
+         if selected_needs else "") +
         "summary 欄位只需要一兩句話描述這趟行程的主題與亮點（例如城市、天數、風格），"
         "不要提到日期或天數是怎麼決定的、是否跟旅客原本的要求一致——這個日期範圍是系統另外計算好的，"
         "不一定是旅客原文裡寫的日期，你看不出兩者差異的原因，不要臆測或在 summary 裡解釋，系統會另外告知旅客。"

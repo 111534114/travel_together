@@ -12,7 +12,7 @@ from blueprints.member import ISSUE_PREFIX, ISSUE_REASONS, _city_matches_country
 from db import get_db_connection
 from notification_preferences import send_notification
 from utils import format_hm, get_cities, get_countries, normalize_place_name
-from group_ai_planner import generate_plan, normalize_plan
+from group_ai_planner import PLANNING_NEEDS, generate_plan, itinerary_notes, normalize_plan
 import trip_request
 from chat_moderation import blocked_term
 from config import ANTHROPIC_API_KEY, GEMINI_API_KEY
@@ -2716,9 +2716,11 @@ def ai_plan():
             if not cursor.fetchone()["table_count"]:
                 raise ValueError("AI 草稿資料表尚未建立，請先執行 database/migrate_1102_group_features.sql。")
             low_carbon = form_values.get("planning_mode") == "low_carbon"
+            requirements = [key for key in PLANNING_NEEDS if form_values.get(key) == "1"]
             plan = generate_plan(user_request, country, city, start_date, end_date, people_count, budget,
-                                 low_carbon=low_carbon)
+                                 low_carbon=low_carbon, requirements=requirements)
             plan["planning_mode"] = "low_carbon" if low_carbon else "standard"
+            plan["requirements"] = requirements
             cursor.execute("""
                 INSERT INTO friend_group_ai_drafts
                   (user_id,country_id,city_id,start_date,end_date,people_count,budget,user_request,draft_json)
@@ -2801,7 +2803,7 @@ def save_ai_plan(draft_id):
                   (trip_id,created_by,itinerary_date,item_type,title,start_time,address,estimated_cost,notes,transport_method,transport_minutes,sort_order)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """, (trip_id, session["user_id"], item["date"], item["type"], item["title"],
-                  item["start_time"], item["address"], item["estimated_cost"], item["notes"],
+                  item["start_time"], item["address"], item["estimated_cost"], itinerary_notes(item),
                   item["transport_method"], item["transport_minutes"], sort_order))
         cursor.execute("UPDATE friend_group_ai_drafts SET consumed_at=NOW() WHERE draft_id=%s", (draft_id,))
         connection.commit()

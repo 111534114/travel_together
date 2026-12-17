@@ -2112,7 +2112,14 @@ body {
 .ai-planning-option strong { color: #173a41; font-size: 16px; }
 .ai-planning-option small, .ai-planning-note { color: #60777c; font-size: 13px; line-height: 1.5; font-weight: 400; }
 .ai-planning-note { display: block; margin-top: 8px; }
-@media (max-width: 640px) { .ai-planning-options { grid-template-columns: 1fr; } }
+.ai-needs-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.form-grid-member .ai-need-option { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid #c5d5d7; border-radius: 6px; background: #fff; cursor: pointer; }
+.form-grid-member .ai-need-option:has(input:checked) { border-color: #087f91; background: #eaf7f8; }
+.form-grid-member .ai-need-option:focus-within { outline: 2px solid #8bcbd2; outline-offset: 2px; }
+.form-grid-member .ai-need-option input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0 0; padding: 0; accent-color: #087f91; }
+.ai-need-option span { display: grid; gap: 3px; min-width: 0; font-weight: 700; }
+.ai-need-option small { color: #60777c; font-size: 13px; line-height: 1.5; font-weight: 400; }
+@media (max-width: 640px) { .ai-planning-options, .ai-needs-options { grid-template-columns: 1fr; } }
 
 .span-2 {
     grid-column: span 2;
@@ -5157,6 +5164,10 @@ html { scroll-behavior: smooth; }
 .ai-draft-address { color: #52636d; }
 .ai-draft-cost { color: #176f70; font-weight: 700; }
 .ai-draft-notes { color: #46545e; }
+.ai-draft-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #46545e; }
+.ai-draft-needs span { padding: 3px 9px; border-radius: 99px; background: #eaf7f8; color: #176f70; font-size: 13px; }
+.ai-draft-item .ai-draft-reason { margin-top: 12px; color: #205b63; }
+.ai-draft-item .ai-draft-verification { color: #7a5525; }
 .ai-draft-save-form { display: grid; gap: 16px; }
 .ai-draft-save-form label { display: grid; gap: 8px; font-weight: 700; }
 .ai-draft-save-form input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #c2d5d9; border-radius: 6px; font: inherit; }

@@ -9,7 +9,7 @@ from flask import render_template, session
 from app import app
 from blueprints.friend_groups import _active_group_access, _album_image_type, _group_attendance_availability, _registration_deadline, ai_plan, approve_group_member, delete_group, leave_group, new_group, save_ai_plan
 from blueprints.member import chat_feed, chat_remove, chat_send
-from group_ai_planner import generate_plan, normalize_plan
+from group_ai_planner import generate_plan, itinerary_notes, normalize_plan
 from chat_moderation import blocked_term, parse_terms
 from content_admin_permissions import _ENDPOINT_ACTIONS
 
@@ -191,6 +191,20 @@ class GroupFeatureTests(unittest.TestCase):
             normalize_plan({"items": [{"date": "2026-12-10", "type": "other", "title": "X"}]},
                            date(2026, 12, 1), date(2026, 12, 3))
 
+    def test_ai_plan_keeps_item_explanations_and_older_drafts(self):
+        item = {"date": "2026-12-01", "type": "attraction", "title": "公園",
+                "notes": "門票請確認", "recommendation_reason": "符合戶外散步需求",
+                "verification_note": "開放時間與交通請確認"}
+        normalized = normalize_plan({"items": [item]}, date(2026, 12, 1), date(2026, 12, 1))["items"][0]
+        saved_notes = itinerary_notes(normalized)
+        self.assertIn("推薦原因：符合戶外散步需求", saved_notes)
+        self.assertIn("待確認：開放時間與交通請確認", saved_notes)
+        self.assertIn("備註：門票請確認", saved_notes)
+        old_item = normalize_plan({"items": [{"date": "2026-12-01", "type": "attraction",
+                                               "title": "舊草稿", "notes": "原本備註"}]},
+                                  date(2026, 12, 1), date(2026, 12, 1))["items"][0]
+        self.assertEqual(itinerary_notes(old_item), "原本備註")
+
     def test_ai_plan_requires_line_for_get_post_and_save(self):
         for path, method in [
             ("/member/friend-groups/ai-plan", "GET"),
@@ -290,6 +304,56 @@ class GroupFeatureTests(unittest.TestCase):
         self.assertIn("請輸入清單中的國家名稱", response)
         generate.assert_not_called()
 
+    def test_ai_plan_passes_selected_needs_and_stores_them_in_draft(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [{"name": "日本"}, {"name": "東京"}, {"table_count": 1}]
+        cursor.lastrowid = 9
+        connection = MagicMock()
+        connection.cursor.return_value = cursor
+        form = {"country_name": "日本", "city_id": "2", "start_date": "2099-01-01",
+                "end_date": "2099-01-02", "people_count": "2", "budget": "1000",
+                "user_request": "景點與美食", "no_car": "1", "rain_backup": "1"}
+        with app.test_request_context("/member/friend-groups/ai-plan", method="POST", data=form):
+            session.update(user_id=2, role="member")
+            with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
+                 patch("blueprints.friend_groups._has_line_bound", return_value=True), \
+                 patch("blueprints.friend_groups.get_countries", return_value=[{"country_id": 1, "name": "日本"}]), \
+                 patch("blueprints.friend_groups.get_cities", return_value=[{"city_id": 2, "country_id": 1, "name": "東京"}]), \
+                 patch("blueprints.friend_groups._city_matches_country", return_value=True), \
+                 patch("blueprints.friend_groups.GEMINI_API_KEY", "test-key"), \
+                 patch("blueprints.friend_groups.generate_plan", return_value={"summary": "東京行",
+                       "items": [{"date": "2099-01-01", "type": "attraction", "title": "公園"}]}) as generate:
+                response = ai_plan()
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("draft_id=9", response.location)
+        self.assertEqual(generate.call_args.kwargs["requirements"], ["no_car", "rain_backup"])
+        draft_insert = next(call for call in cursor.execute.call_args_list
+                            if "INSERT INTO friend_group_ai_drafts" in call.args[0])
+        self.assertEqual(json.loads(draft_insert.args[1][-1])["requirements"], ["no_car", "rain_backup"])
+
+    def test_ai_plan_preview_renders_new_and_old_drafts(self):
+        for item, expected in [
+            ({"date": "2099-01-01", "type": "attraction", "title": "公園",
+              "recommendation_reason": "適合散步", "verification_note": "交通待查"}, "適合散步"),
+            ({"date": "2099-01-01", "type": "attraction", "title": "舊草稿"}, "未提供具體原因"),
+        ]:
+            with self.subTest(expected=expected):
+                cursor = MagicMock()
+                cursor.fetchone.return_value = {"draft_id": 3, "draft_json": json.dumps({
+                    "summary": "一日遊", "items": [item], "requirements": ["no_car"]})}
+                connection = MagicMock()
+                connection.cursor.return_value = cursor
+                with app.test_request_context("/member/friend-groups/ai-plan?draft_id=3"):
+                    session.update(user_id=2, role="member")
+                    with patch("blueprints.friend_groups._connection_or_home", return_value=connection), \
+                         patch("blueprints.friend_groups._has_line_bound", return_value=True), \
+                         patch("blueprints.friend_groups.get_countries", return_value=[]), \
+                         patch("blueprints.friend_groups.get_cities", return_value=[]):
+                        page = ai_plan()
+                self.assertIn(expected, page)
+                self.assertIn("待確認：", page)
+                self.assertIn("不開車", page)
+
     def test_gemini_plan_uses_key_header_and_normalizes_response(self):
         item = {"date": "2026-12-01", "type": "attraction", "title": "台北101"}
         response = MagicMock()
@@ -303,6 +367,23 @@ class GroupFeatureTests(unittest.TestCase):
         self.assertIn("/models/gemini-3.5-flash-lite:generateContent", post.call_args.args[0])
         self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], "test-gemini")
         self.assertNotIn("test-gemini", post.call_args.args[0])
+
+    def test_ai_plan_prompt_includes_only_selected_travel_needs(self):
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps({
+            "items": [{"date": "2026-12-01", "type": "attraction", "title": "公園",
+                       "recommendation_reason": "適合散步", "verification_note": "交通待查"}]
+        })}]}}]}
+        with patch("group_ai_planner.GEMINI_API_KEY", "test-key"), \
+             patch("group_ai_planner.requests.post", return_value=response) as post:
+            plan = generate_plan("散步", "台灣", "台北", date(2026, 12, 1), date(2026, 12, 1), 2, 1000,
+                                 requirements=["no_car", "rain_backup", "unknown"])
+        prompt = post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("不開車，優先安排大眾運輸", prompt)
+        self.assertIn("需要雨天可替換的室內備案", prompt)
+        self.assertNotIn("同行有長輩，安排休息時間", prompt)
+        self.assertNotIn("unknown", prompt)
+        self.assertEqual(plan["items"][0]["recommendation_reason"], "適合散步")
 
     def test_gemini_retries_503_then_reports_service_busy(self):
         unavailable = MagicMock(status_code=503)
@@ -346,7 +427,9 @@ class GroupFeatureTests(unittest.TestCase):
     def test_saving_ai_draft_is_private_even_if_public_is_submitted(self):
         cursor = MagicMock()
         cursor.fetchone.return_value = {
-            "draft_json": json.dumps({"items": [{"date": "2026-12-01", "type": "attraction", "title": "台北101"}]}),
+            "draft_json": json.dumps({"items": [{"date": "2026-12-01", "type": "attraction", "title": "台北101",
+                                                  "recommendation_reason": "符合城市景觀需求",
+                                                  "verification_note": "門票與開放時間請確認"}]}),
             "start_date": date(2026, 12, 1), "end_date": date(2026, 12, 2),
             "country_id": 1, "city_id": 2, "people_count": 2, "budget": 1000,
             "user_request": "景點",
@@ -363,6 +446,9 @@ class GroupFeatureTests(unittest.TestCase):
         inserts = [call.args[0] for call in cursor.execute.call_args_list if "INSERT INTO trips" in call.args[0]]
         self.assertEqual(len(inserts), 1)
         self.assertIn("'private','planning'", inserts[0])
+        itinerary_insert = next(call for call in cursor.execute.call_args_list if "INSERT INTO itineraries" in call.args[0])
+        self.assertIn("推薦原因：符合城市景觀需求", itinerary_insert.args[1][8])
+        self.assertIn("待確認：門票與開放時間請確認", itinerary_insert.args[1][8])
         connection.commit.assert_called_once()
 
     def test_approval_adds_viewer_to_linked_trip(self):

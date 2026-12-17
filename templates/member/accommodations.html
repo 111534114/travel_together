@@ -116,7 +116,7 @@
 </div>
 {% else %}
 <div class="empty-member">
-    <div>✦</div>
+    <img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">
     <h2>{{ '還沒有收藏的住宿' if favorites_only else '找不到符合條件的住宿' }}</h2>
     <p>{{ '去逛逛住宿，把喜歡的加進收藏吧。' if favorites_only else '試試看調整關鍵字或國家、城市篩選。' }}</p>
 </div>

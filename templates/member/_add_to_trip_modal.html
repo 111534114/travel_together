@@ -25,7 +25,7 @@
                 <label class="time-field-end">結束時間<input type="time" name="end_time"></label>
                 <p class="form-hint add-trip-full">時間可留空；不指定時間也能先加入行程，之後再安排。</p>
                 <label>交通方式<select name="transport_method" id="addToTripTransportMethod"><option value="">不指定</option>{% for method in ['步行', '捷運／地鐵', '公車', '計程車', '高鐵', '火車', '客運', '開車', '租車', '機車', '腳踏車', '飛機', '船'] %}<option value="{{ method }}">{{ method }}</option>{% endfor %}</select></label>
-                <label>交通／移動時間(分鐘)<input type="number" min="0" name="transport_minutes" id="addToTripTransportMinutes"></label>
+                <label>交通／移動時間<input type="number" min="0" name="transport_minutes" id="addToTripTransportMinutes"></label>
                 <p class="form-hint add-trip-full" id="addToTripEstimateHint" hidden>已依選擇的交通方式，自動估算跟上一個行程點的通勤時間，你可以再自行調整。</p>
                 <label class="add-trip-full">備註<input name="notes" maxlength="500" placeholder="選填，例如：想看夕陽"></label>
             </div>
@@ -164,6 +164,17 @@ window.estimateTransportMinutes = function (lat1, lng1, lat2, lng2, method) {
         if (form) {
             form.action = button.dataset.action;
             form.reset();
+            form.querySelectorAll('[data-osm-field]').forEach(field => field.remove());
+            if (button.dataset.osmRef) {
+                for (const key of ['name', 'ref', 'address']) {
+                    const field = document.createElement('input');
+                    field.type = 'hidden';
+                    field.name = 'osm_' + key;
+                    field.dataset.osmField = '';
+                    field.value = key === 'ref' ? button.dataset.osmRef : button.dataset[key];
+                    form.append(field);
+                }
+            }
             if (estimateHint) estimateHint.hidden = true;
             syncTimeFields();
             // 附近推薦沿用剛加入的行程與日期；一般加入仍預設同城市的行程。
@@ -178,8 +189,9 @@ window.estimateTransportMinutes = function (lat1, lng1, lat2, lng2, method) {
 
     function close() { modal.hidden = true; }
 
-    document.querySelectorAll('[data-add-to-trip]').forEach(function (button) {
-        button.addEventListener('click', function () { open(button); });
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-add-to-trip]');
+        if (button) open(button);
     });
     modal.querySelectorAll('[data-close-add-trip]').forEach(function (b) { b.addEventListener('click', close); });
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
@@ -202,3 +214,5 @@ window.estimateTransportMinutes = function (lat1, lng1, lat2, lng2, method) {
     })();
 })();
 </script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/duration-input.css') }}">
+<script src="{{ url_for('static', filename='js/duration-input.js') }}" defer></script>

@@ -1,0 +1,82 @@
+{% set total = challenges|length %}
+{% set done = challenges|selectattr('completed_at')|list|length %}
+{% set pct = 100 * done // total if total else 0 %}
+{% set endpoint = url_for('friend_groups.update_challenge', group_id=group.group_id) %}
+{% macro fields(action, item=none) %}
+    <input type="hidden" name="token" value="{{ session.challenge_token }}">
+    <input type="hidden" name="action" value="{{ action }}">
+    {% if item %}<input type="hidden" name="challenge_id" value="{{ item.challenge_id }}">{% endif %}
+{% endmacro %}
+<section class="panel group-quests" id="challenges" aria-labelledby="questTitle">
+    <header>
+        <h2 id="questTitle">共遊小挑戰</h2>
+        {% if total and done == total %}<strong class="quest-medal">🏆 全團達陣</strong>
+        {% else %}<span>全團進度 · {{ done }} / {{ total }}　{{ pct }}%</span>{% endif %}
+    </header>
+    {% if total %}
+    <progress aria-label="全團完成進度" value="{{ done }}" max="{{ total }}"></progress>
+    {% if done == total %}<p>完成 {{ done }} / {{ total }} 項挑戰（100%），全團獲得「全團達陣」徽章！</p>{% endif %}
+    {% else %}
+    <p>{{ '新增第一個挑戰，邀請旅伴一起完成。' if is_host else '團長還沒新增挑戰，先和旅伴討論想一起做的事吧！' }}</p>
+    {% endif %}
+    {% if is_host %}
+    <form class="quest-line quest-create" action="{{ endpoint }}" method="post">
+        {{ fields('add') }}
+        <input name="title" maxlength="100" required aria-label="新挑戰名稱" placeholder="例如：在夕陽下拍一張全團合照">
+        <button class="member-btn primary small">＋ 新增挑戰</button>
+    </form>
+    {% endif %}
+    {% for item in challenges %}
+    <article>
+        <div class="quest-line">
+            <span class="quest-index {{ 'quest-done' if item.completed_at }}">{{ '✓' if item.completed_at else loop.index }}</span>
+            <div class="quest-name">
+                <b>{{ item.title }}</b>
+                {% if item.completed_at %}
+                <small>{{ item.nickname or '旅伴' }} · {{ item.completed_at }} 完成</small>
+                {% endif %}
+            </div>
+            {% if item.photo_id %}
+            {% set image = url_for('friend_groups.group_album_image', group_id=group.group_id, photo_id=item.photo_id) %}
+            <a href="{{ image }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ image }}" alt="查看挑戰照片"></a>
+            {% endif %}
+        </div>
+        <div class="quest-actions">
+            {% if not item.completed_at %}
+            <details>
+                <summary>完成挑戰</summary>
+                <form action="{{ endpoint }}" method="post" enctype="multipart/form-data">
+                    {{ fields('complete', item) }}
+                    <label>附上照片（選填，最多 5 MB，會存入團內相簿）
+                        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif">
+                    </label>
+                    <button class="member-btn primary small">確認完成</button>
+                </form>
+            </details>
+            {% elif is_host or item.completed_by == session.user_id %}
+            <form action="{{ endpoint }}" method="post">
+                {{ fields('undo', item) }}
+                <button class="member-btn ghost small">撤銷完成</button>
+            </form>
+            {% endif %}
+            {% if is_host %}
+            {% if not item.completed_at %}
+            <details>
+                <summary>編輯</summary>
+                <form class="quest-line" action="{{ endpoint }}" method="post">
+                    {{ fields('edit', item) }}
+                    <input name="title" aria-label="編輯任務名稱" value="{{ item.title }}" required maxlength="100">
+                    <button class="member-btn primary small">儲存</button>
+                </form>
+            </details>
+            {% endif %}
+            <form action="{{ endpoint }}" method="post" onsubmit="return confirm('確定刪除這項挑戰？已上傳的相簿照片會保留。')">
+                {{ fields('delete', item) }}
+                <button class="member-btn ghost small">刪除</button>
+            </form>
+            {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+    {% if total %}<small>每項任務由一位團員代表完成。撤銷或刪除任務時，相簿照片仍會保留。</small>{% endif %}
+</section>

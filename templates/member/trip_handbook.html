@@ -381,7 +381,7 @@
                                 {% if map_url %}<a href="{{ map_url }}" target="_blank" rel="noopener">查看地圖 →</a>{% endif %}
                             </p>
                             {% endif %}
-                            {% if item.transport_method %}<p class="address">🚗 {{ item.transport_method }}{% if item.transport_minutes %}・約 {{ item.transport_minutes }} 分鐘{% endif %}</p>{% endif %}
+                            {% if item.transport_method %}<p class="address">🚗 {{ item.transport_method }}{% if item.transport_minutes %}・約 {{ item.transport_minutes|duration_zh }}{% endif %}</p>{% endif %}
                             {% if item.place_description %}<div class="item-trivia">💡 {{ item.place_description[:140] }}{{ '…' if item.place_description|length > 140 else '' }}</div>{% endif %}
                             {% if item.notes %}<div class="item-tip">★ {{ item.notes }}</div>{% endif %}
                         </div>

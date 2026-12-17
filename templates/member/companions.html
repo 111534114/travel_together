@@ -21,7 +21,7 @@
     {% endfor %}
 </div>
 {% else %}
-<div class="empty-member"><div>✦</div><h2>目前沒有公開的旅伴揪團資訊</h2><p>把你的行程開放公開或邀請多人同行，就會出現在這裡。</p></div>
+<div class="empty-member"><img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt=""><h2>目前沒有公開的旅伴揪團資訊</h2><p>把你的行程開放公開或邀請多人同行，就會出現在這裡。</p></div>
 {% endif %}
 
 <div class="trip-view-modal" id="tripModal" onclick="if (event.target === this) closeTripModal()">

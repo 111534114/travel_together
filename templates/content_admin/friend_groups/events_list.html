@@ -12,13 +12,16 @@
       {% if content_admin_can('friend_groups_admin', 'edit') %}<a class="fg-manage-button" href="{{ url_for('friend_groups_admin.new_event') }}">＋ 建立新活動</a>{% endif %}
     </div>
     {% if events %}
+    <div class="filter-form" style="margin-bottom:10px;">
+      <input type="text" id="eventSearchInput" placeholder="🔍 搜尋活動名稱或地點" style="flex:1; min-width:200px;">
+    </div>
     <p class="fg-manage-scroll-hint">左右滑動表格可查看完整資訊與操作。</p>
     <div class="table-container fg-manage-table-wrap">
       <table class="admin-table fg-manage-table fg-events-table">
         <thead><tr><th>活動名稱</th><th>日期</th><th>報名截止</th><th>地點</th><th>報名人數</th><th>已報到</th><th>狀態</th><th>操作</th></tr></thead>
-        <tbody>
+        <tbody id="eventsTableBody">
         {% for event in events %}
-        <tr>
+        <tr data-search="{{ (event.title ~ ' ' ~ (event.location or '')) | lower }}">
           <td><strong>{{ event.title }}</strong></td>
           <td>{{ event.event_date }}{% if event.start_time %}<br><small>{{ event.start_time }}</small>{% endif %}</td>
           <td>{{ event.registration_deadline_display }}</td>
@@ -38,6 +41,14 @@
         </tbody>
       </table>
     </div>
+    <script>
+      document.getElementById('eventSearchInput').addEventListener('input', function () {
+        var keyword = this.value.trim().toLowerCase();
+        document.querySelectorAll('#eventsTableBody tr[data-search]').forEach(function (row) {
+          row.hidden = !!keyword && row.dataset.search.indexOf(keyword) === -1;
+        });
+      });
+    </script>
     {% else %}<div class="fg-manage-empty"><strong>目前還沒有官方活動</strong><p>建立活動後，報名與報到資訊會出現在這裡。</p></div>{% endif %}
   </section>
 </div>

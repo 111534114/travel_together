@@ -1,0 +1,12 @@
+.item-bulk-start { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+.item-bulk-start button[hidden] { display: none; }
+.item-bulk-bar { position: sticky; top: 64px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; background: #fff; border: 1px solid #CFE3E6; border-radius: 10px; box-shadow: 0 4px 14px rgba(45, 37, 68, .08); }
+.item-bulk-bar[hidden] { display: none; }
+.item-bulk-space { flex: 1; }
+.item-bulk-all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.item-bulk-bar input[type="checkbox"] { width: 18px; height: 18px; }
+.item-pick-label { display: flex; justify-content: flex-end; margin: 0 0 4px; cursor: pointer; }
+.item-pick-label input { width: 22px; height: 22px; cursor: pointer; }
+.item-bulk-mode .itinerary-item { cursor: pointer; }
+.item-bulk-mode .itinerary-item.is-picked { background: #FDECEA; border-radius: 10px; }
+.item-bulk-mode .itinerary-drag-handle, .item-bulk-mode .day-quick-add, .item-bulk-mode [data-smart-day] { display: none; }

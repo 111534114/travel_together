@@ -10,6 +10,7 @@ from utils import format_hm
 import line_announcements
 import line_flex as flex
 import line_ledger
+import line_photos
 import line_votes
 import line_travel_assistant
 import weather
@@ -302,6 +303,8 @@ def normalize(text):
 
 
 def reply_for(line_sub, text):  # 回傳文字（str）或卡片訊息（dict），交給 line_messaging.reply_message 送出
+    if line_photos.is_switch_command(text):  # 「換相簿」：重新選照片要存到哪一趟旅程
+        return line_photos.reset(line_sub)
     if line_ledger.is_command(text):
         return line_ledger.start(line_sub, text)
     command = normalize(text)

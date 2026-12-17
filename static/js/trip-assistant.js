@@ -18,7 +18,8 @@
         var saved = null;
         try { saved = localStorage.getItem(TAB_KEY); } catch (e) {}
         var names = tabs.map(function (tab) { return tab.dataset.sideTab; });
-        showTab(names.indexOf(saved) !== -1 ? saved : 'assistant');  // 上次看的是地圖或熱門景點就停在那裡
+        // 上次看的是地圖或熱門景點就停在那裡；查看者沒有行程助理分頁，就打開第一個(地圖)
+        showTab(names.indexOf(saved) !== -1 ? saved : (names.indexOf('assistant') !== -1 ? 'assistant' : names[0]));
     }
 
     // ---------- 聊天框 ----------

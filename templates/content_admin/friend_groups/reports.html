@@ -9,9 +9,12 @@
   <section class="admin-section fg-manage-section">
     <div class="fg-manage-heading"><div><p class="friend-group-admin-kicker">內容審核</p><h2>檢舉案件</h2><p>依待處理案件優先顯示，處理結果會留存紀錄。</p></div><span class="friend-group-admin-count">共 {{ reports|length }} 筆</span></div>
     {% if reports %}
-    <div class="fg-report-list">
+    <div class="filter-form" style="margin-bottom:10px;">
+      <input type="text" id="reportSearchInput" placeholder="🔍 搜尋揪團名稱、檢舉者或檢舉原因" style="flex:1; min-width:200px;">
+    </div>
+    <div class="fg-report-list" id="reportList">
       {% for report in reports %}
-      <article class="fg-report-card">
+      <article class="fg-report-card" data-search="{{ (report.title ~ ' ' ~ (report.reporter_name or '') ~ ' ' ~ report.reason) | lower }}">
         <div class="fg-report-head">
           <div><span class="friend-group-admin-kicker">#{{ report.report_id }} · {{ '相簿照片' if report.photo_id else '揪團' }}</span><h3>{{ report.title }}</h3></div>
           <span class="fg-manage-status {{ 'is-pending' if report.status == 'pending' else 'is-cancelled' if report.status == 'rejected' else 'is-closed' }}">{{ {'pending':'待處理','resolved':'已結案','rejected':'已駁回'}[report.status] }}</span>
@@ -30,6 +33,14 @@
       </article>
       {% endfor %}
     </div>
+    <script>
+      document.getElementById('reportSearchInput').addEventListener('input', function () {
+        var keyword = this.value.trim().toLowerCase();
+        document.querySelectorAll('#reportList [data-search]').forEach(function (card) {
+          card.hidden = !!keyword && card.dataset.search.indexOf(keyword) === -1;
+        });
+      });
+    </script>
     {% else %}<div class="fg-manage-empty"><strong>目前沒有揪團檢舉</strong><p>收到會員檢舉後，案件會顯示在這裡。</p></div>{% endif %}
   </section>
 </div>

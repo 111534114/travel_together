@@ -20,6 +20,7 @@ def list_posts():
     status = request.args.get("status", "pending").strip()
     if status not in STATUS_LABELS and status != "all":
         status = "pending"
+    keyword = request.args.get("keyword", "").strip()[:100]  # 搜尋景點名稱、上傳者或貼文內容
     page_text = request.args.get("page", "1")
     page = int(page_text) if page_text.isdigit() and int(page_text) > 0 else 1
     connection = get_db_connection()
@@ -28,11 +29,23 @@ def list_posts():
     cursor = connection.cursor(dictionary=True)
     try:
         params = []
-        where_clause = ""
+        conditions = []
         if status != "all":
-            where_clause = "WHERE p.review_status = %s"
+            conditions.append("p.review_status = %s")
             params.append(status)
-        cursor.execute(f"SELECT COUNT(*) AS total FROM attraction_posts p {where_clause}", params)
+        if keyword:
+            conditions.append("(a.name LIKE %s OR u.full_name LIKE %s OR u.nickname LIKE %s OR p.caption LIKE %s)")
+            params.extend([f"%{keyword}%"] * 4)
+        where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        cursor.execute(
+            f"""
+            SELECT COUNT(*) AS total FROM attraction_posts p
+            JOIN attractions a ON a.attraction_id = p.attraction_id
+            JOIN users u ON u.user_id = p.user_id
+            {where_clause}
+            """,
+            params,
+        )
         total = cursor.fetchone()["total"]
         total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(page, total_pages)
@@ -68,7 +81,7 @@ def list_posts():
         cursor.close()
         connection.close()
     return render_template(
-        "content_admin/attraction_posts/list.html", posts=posts, status=status,
+        "content_admin/attraction_posts/list.html", posts=posts, status=status, keyword=keyword,
         status_labels=STATUS_LABELS, page=page, total_pages=total_pages, total=total,
     )
 

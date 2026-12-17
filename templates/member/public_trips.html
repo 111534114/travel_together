@@ -41,7 +41,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="empty-member"><div>✦</div><h2>目前沒有符合條件的公開行程</h2></div>
+    <div class="empty-member"><img class="empty-member-mascot" src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt=""><h2>目前沒有符合條件的公開行程</h2></div>
     {% endif %}
 </div>
 {% endblock %}

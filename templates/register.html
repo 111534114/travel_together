@@ -20,8 +20,20 @@
         <div style="text-align: center; margin-bottom: 10px;">
             <img src="{{ url_for('static', filename='images/logo.png') }}" alt="走吧揪團 Logo" style="max-width: 170px; height: auto; display: inline-block;">
         </div>
-        <h1 style="font-size: 20px; text-align: center;">建立會員帳號</h1>
-        <p class="subtitle" style="margin-top: 4px;">開始和朋友一起規劃旅遊</p>
+        <div class="auth-heading-row">
+            <div class="auth-mascots-left" aria-hidden="true">
+                <img src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">
+                <img src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="">
+            </div>
+            <div>
+                <h1 style="font-size: 20px; text-align: center; margin: 0;">建立會員帳號</h1>
+                <p class="subtitle" style="margin-top: 4px;">開始和朋友一起規劃旅遊</p>
+            </div>
+            <div class="auth-mascots-right" aria-hidden="true">
+                <img src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">
+                <img src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt="">
+            </div>
+        </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}

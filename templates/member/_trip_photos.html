@@ -1,0 +1,33 @@
+{# 行程相簿(私人)：只有這趟行程的旅伴看得到；建立者、編輯者可以上傳，查看者只能瀏覽 #}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/trip-photos.css') }}">
+<section class="panel trip-tab-panel" id="album">
+  <div class="panel-title"><div><p class="eyebrow">PHOTOS</p><h2>行程相簿</h2></div><span>{{ (trip_photos or [])|length }} 張照片・只有旅伴看得到</span></div>
+  {% if trip_photos is none %}
+    <p class="muted">行程相簿還沒啟用：請系統管理員執行 database/migrate_1201_trip_photos.sql。</p>
+  {% else %}
+    {% if can_edit %}
+    <form method="post" action="{{ url_for('trip_photos.upload', trip_id=trip.trip_id) }}" enctype="multipart/form-data" class="tp-upload">
+      <input type="file" name="photos" accept="image/jpeg,image/png,image/gif,image/webp" multiple required>
+      <input type="text" name="caption" maxlength="200" placeholder="照片說明(選填，這次上傳的照片都會用同一句)">
+      <button class="member-btn primary" type="submit">上傳照片</button>
+    </form>
+    <p class="muted tp-tip">支援 JPG、PNG、GIF、WEBP，每張 10MB 以內、一次最多 20 張。也可以直接在 LINE 把照片傳給官方帳號，會自動加進這裡。</p>
+    {% else %}<p class="muted tp-tip">你是這趟行程的查看者，只能瀏覽相簿，不能上傳或刪除照片。</p>{% endif %}
+    {% if trip_photos %}
+    <div class="tp-grid">
+      {% for photo in trip_photos %}
+      <figure class="tp-item">
+        <a href="{{ url_for('static', filename=photo.image_path) }}" target="_blank" rel="noopener"><img src="{{ url_for('static', filename=photo.image_path) }}" alt="{{ photo.caption or '行程照片' }}" loading="lazy"></a>
+        <figcaption>
+          {% if photo.caption %}<b>{{ photo.caption }}</b>{% endif %}
+          <small>{{ photo.nickname or photo.full_name }} · {{ photo.created_at.strftime('%m/%d %H:%M') }}{% if photo.source == 'line' %} · 來自 LINE{% endif %}</small>
+        </figcaption>
+        {% if is_owner or (can_edit and photo.uploaded_by == session.user_id) %}
+        <form method="post" action="{{ url_for('trip_photos.delete', trip_id=trip.trip_id, photo_id=photo.photo_id) }}" onsubmit="return confirm('確定要刪除這張照片嗎？')"><button class="tp-delete" type="submit" aria-label="刪除這張照片" title="刪除">✕</button></form>
+        {% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}<p class="muted">還沒有照片，上傳旅途中的回憶吧。</p>{% endif %}
+  {% endif %}
+</section>

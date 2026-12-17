@@ -32,6 +32,26 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(ledger.split_equally(Decimal("55.5"), [2]), [(2, Decimal("55.50"))])
 
 
+class WholeTwdTests(unittest.TestCase):
+    """台幣沒有小數：每人分攤無條件進位到整數。"""
+    def test_twd_shares_round_up(self):
+        self.assertEqual(ledger.split_equally(Decimal("150"), [1, 2, 3, 4], "TWD"), [(u, Decimal("38")) for u in (1, 2, 3, 4)])
+        self.assertEqual(ledger.split_equally(Decimal("102.16"), [1, 2, 3, 4], "TWD")[0][1], Decimal("26"))  # 25.54 → 26
+        self.assertEqual(ledger.split_equally(Decimal("100"), [1, 2], "TWD")[0][1], Decimal("50"))         # 整除不多算
+
+    def test_old_decimal_data_shows_rounded_up(self):
+        rows = [expense(1, 1, "150", [(1, "37.50", "paid"), (2, "37.50", "unpaid"), (3, "37.50", "unpaid"), (4, "37.50", "unpaid")]),
+                expense(2, 1, "102.16", [(1, "25.54", "paid"), (2, "25.54", "unpaid")])]
+        data = ledger.build(rows, MEMBERS, 2, CATS, currency="TWD")
+        self.assertEqual(data["i_owe"], Decimal("64"))                       # 38 + 26
+        self.assertEqual([s["amount"] for s in data["settlements"] if s["from_id"] == 2], [Decimal("64")])
+        self.assertEqual(data["days"][0]["expenses"][0]["my_share"] % 1, 0)
+
+    def test_other_currencies_keep_cents(self):
+        data = ledger.build([expense(1, 1, "10", [(1, "3.34", "paid"), (2, "3.33", "unpaid")])], MEMBERS, 2, CATS, currency="USD")
+        self.assertEqual(data["i_owe"], Decimal("3.33"))
+
+
 class SettlementTests(unittest.TestCase):
     def test_debts_between_two_people_cancel_out(self):
         rows = [expense(1, 1, 900, [(1, 300, "unpaid"), (2, 300, "unpaid"), (3, 300, "unpaid")]),   # 阿明付晚餐
@@ -170,6 +190,52 @@ class SaveRouteTests(unittest.TestCase):
         others = {"expense_id": 5, "created_by": 2, "payer_id": 2, "receipt_path": None}
         _, cursor, connection = post("/member/trips/8/ledger/5", data, fetchone=[others], fetchall=self.MEMBERS_ROWS)
         self.assertFalse(calls(cursor, "UPDATE expenses"))  # 別人記、別人付的，一般成員不能改
+        connection.commit.assert_not_called()
+
+    def test_settle_all_owner_clears_whole_trip(self):
+        _, cursor, connection = post("/member/trips/8/ledger/settle-all", {}, trip={**TRIP, "member_role": "owner"})
+        sql, params = calls(cursor, "UPDATE expense_splits")[0]
+        self.assertNotIn("es.user_id=%s OR e.payer_id=%s", sql)
+        self.assertEqual(params, (8,))
+        connection.commit.assert_called_once()
+
+    def test_settle_all_member_clears_only_own_debts_and_credits(self):
+        _, cursor, connection = post("/member/trips/8/ledger/settle-all", {})
+        sql, params = calls(cursor, "UPDATE expense_splits")[0]
+        self.assertIn("es.user_id=%s OR e.payer_id=%s", sql)   # 自己欠別人、別人欠自己
+        self.assertEqual(params, (8, 1, 1))
+        connection.commit.assert_called_once()
+
+    def test_twd_amount_with_decimals_is_refused(self):
+        data = {"expense_name": "飲料", "amount": "45.5", "currency": "TWD", "expense_date": "2026-11-27",
+                "payer_id": "1", "split_user_ids": ["1", "2"]}
+        _, cursor, connection = post("/member/trips/8/ledger", data, fetchall=self.MEMBERS_ROWS)
+        self.assertFalse(calls(cursor, "INSERT INTO expenses"))
+        connection.commit.assert_not_called()
+
+    def test_twd_trip_saves_whole_shares(self):
+        data = {"expense_name": "麵", "amount": "500", "currency": "JPY", "expense_date": "2026-11-27",
+                "payer_id": "1", "split_user_ids": ["1", "2", "3", "4"]}
+        _, cursor, _ = post("/member/trips/8/ledger", data, fetchall=[[{"user_id": u} for u in (1, 2, 3, 4)]], rate=0.20432)
+        shares = [c[1][2] for c in calls(cursor, "INSERT INTO expense_splits")]
+        self.assertEqual(shares, [Decimal("26")] * 4)  # 102.16 ÷ 4 = 25.54 → 26
+
+    def test_date_must_be_inside_trip(self):
+        base = {"expense_name": "燒肉", "amount": "900", "currency": "TWD", "payer_id": "1", "split_user_ids": ["1"]}
+        for day in ("2026-11-25", "2026-12-01"):  # 行程是 11/26～11/30
+            _, cursor, connection = post("/member/trips/8/ledger", {**base, "expense_date": day}, fetchall=self.MEMBERS_ROWS)
+            self.assertFalse(calls(cursor, "INSERT INTO expenses"))
+            connection.commit.assert_not_called()
+        _, cursor, connection = post("/member/trips/8/ledger", {**base, "expense_date": "2026-11-30"}, fetchall=self.MEMBERS_ROWS)
+        connection.commit.assert_called_once()  # 最後一天可以
+
+    def test_old_expense_outside_trip_can_keep_its_date(self):
+        # 行程改過日期，舊帳落在期間外：日期沒改就照樣能修改其他欄位，改成另一個期間外的日期則不行
+        old = {"expense_id": 5, "created_by": 1, "payer_id": 1, "receipt_path": None, "expense_date": date(2026, 11, 20)}
+        base = {"expense_name": "燒肉", "amount": "900", "currency": "TWD", "payer_id": "1", "split_user_ids": ["1"]}
+        _, cursor, connection = post("/member/trips/8/ledger/5", {**base, "expense_date": "2026-11-20"}, fetchone=[old], fetchall=self.MEMBERS_ROWS)
+        connection.commit.assert_called_once()
+        _, cursor, connection = post("/member/trips/8/ledger/5", {**base, "expense_date": "2026-11-21"}, fetchone=[old], fetchall=self.MEMBERS_ROWS)
         connection.commit.assert_not_called()
 
 

@@ -29,9 +29,15 @@
       <span class="friend-group-admin-count">共 {{ total }} 筆</span>
     </div>
     <nav class="friend-group-admin-filters" aria-label="申請狀態篩選">
-      {% for value, label in status_labels.items() %}<a class="{{ 'active' if status == value else '' }}" {% if status == value %}aria-current="page"{% endif %} href="{{ url_for('friend_groups_admin.list_applications', status=value) }}">{{ label }}</a>{% endfor %}
-      <a class="{{ 'active' if status == 'all' else '' }}" {% if status == 'all' %}aria-current="page"{% endif %} href="{{ url_for('friend_groups_admin.list_applications', status='all') }}">全部</a>
+      {% for value, label in status_labels.items() %}<a class="{{ 'active' if status == value else '' }}" {% if status == value %}aria-current="page"{% endif %} href="{{ url_for('friend_groups_admin.list_applications', status=value, keyword=keyword) }}">{{ label }}</a>{% endfor %}
+      <a class="{{ 'active' if status == 'all' else '' }}" {% if status == 'all' %}aria-current="page"{% endif %} href="{{ url_for('friend_groups_admin.list_applications', status='all', keyword=keyword) }}">全部</a>
     </nav>
+    <form method="GET" action="{{ url_for('friend_groups_admin.list_applications') }}" class="filter-form" style="margin:10px 0;">
+      <input type="hidden" name="status" value="{{ status }}">
+      <input type="text" name="keyword" placeholder="搜尋申請人姓名或暱稱" value="{{ keyword or '' }}">
+      <button type="submit">🔍 搜尋</button>
+      {% if keyword %}<a href="{{ url_for('friend_groups_admin.list_applications', status=status) }}" class="small-button">清除搜尋</a>{% endif %}
+    </form>
     {% if applications %}
     <div class="table-container">
     <table class="admin-table">
@@ -63,7 +69,7 @@
     {% else %}
     <div class="friend-group-admin-empty"><span aria-hidden="true">☑</span><strong>目前沒有符合條件的申請</strong><p>可以切換上方狀態，查看其他申請紀錄。</p></div>
     {% endif %}
-    {% if total_pages > 1 %}<div class="pagination">{% for p in range(1, total_pages + 1) %}{% if p == page %}<span class="current">{{ p }}</span>{% else %}<a href="{{ url_for('friend_groups_admin.list_applications', status=status, page=p) }}">{{ p }}</a>{% endif %}{% endfor %}</div>{% endif %}
+    {% if total_pages > 1 %}<div class="pagination">{% for p in range(1, total_pages + 1) %}{% if p == page %}<span class="current">{{ p }}</span>{% else %}<a href="{{ url_for('friend_groups_admin.list_applications', status=status, page=p, keyword=keyword) }}">{{ p }}</a>{% endif %}{% endfor %}</div>{% endif %}
   </section>
 </div>
 {% endblock %}

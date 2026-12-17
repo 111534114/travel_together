@@ -36,6 +36,9 @@
         {% endif %}
     </div>
 
+    {% if challenges is defined and challenges is not none %}
+        {% include 'member/friend_groups/_challenges.html' %}
+    {% endif %}
     {% if not is_host and group.status == 'open' and (not my_membership or my_membership.status in ('rejected','left')) %}
     <div class="panel"><h2>申請加入</h2><p class="form-hint">審核通過後預設可以查看行程及參加聊天室，但不能修改正式行程；主揪可另外授權共同編輯。</p>{% if can_apply %}<form method="post" action="{{ url_for('friend_groups.apply_group', group_id=group.group_id) }}" class="form-grid-member">
       <label class="span-2">簡短自我介紹（選填）<textarea name="note" maxlength="300" rows="2" placeholder="告訴主揪你想加入的原因"></textarea></label>

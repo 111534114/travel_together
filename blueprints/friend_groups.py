@@ -16,6 +16,7 @@ from group_ai_planner import generate_plan, normalize_plan
 import trip_request
 from chat_moderation import blocked_term
 from config import ANTHROPIC_API_KEY, GEMINI_API_KEY
+from content_moderation import is_image_explicit
 
 friend_groups_bp = Blueprint("friend_groups", __name__, url_prefix="/member/friend-groups")
 
@@ -1241,11 +1242,15 @@ def group_detail(group_id):
     try:
         user_id = session["user_id"]
         cursor.execute("""
-            SELECT g.*, u.nickname, u.full_name, formation.setting_value AS formation_status
+            SELECT g.*, u.nickname, u.full_name, formation.setting_value AS formation_status,
+                   challenges.setting_value AS challenge_data,
+                   EXISTS(SELECT 1 FROM trip_members tm WHERE tm.trip_id=g.trip_id
+                          AND tm.user_id=%s AND tm.join_status='accepted') AS accepted_trip
             FROM friend_groups g JOIN users u ON u.user_id=g.host_user_id
             LEFT JOIN app_settings formation ON formation.setting_key=CONCAT('fg_formation_',g.group_id)
+            LEFT JOIN app_settings challenges ON challenges.setting_key=CONCAT('fg_challenges_',g.group_id)
             WHERE g.group_id=%s
-        """, (group_id,))
+        """, (user_id, group_id))
         group = cursor.fetchone()
         if not group:
             flash("找不到這個揪團。", "error")
@@ -1303,6 +1308,20 @@ def group_detail(group_id):
                 WHERE i.trip_id=%s ORDER BY i.itinerary_date, i.sort_order, i.start_time
             """, (group["trip_id"],))
             itinerary = cursor.fetchall()
+        challenges = None
+        challenge_data = group.pop("challenge_data", None)
+        can_participate = is_host or (is_approved_member and (not group["trip_id"] or group.get("accepted_trip")))
+        if group["status"] not in ("cancelled", "interrupted") and can_participate:
+            challenges = json.loads(challenge_data or "[]")
+            session.setdefault("challenge_token", secrets.token_urlsafe(32))
+            completers = {task["completed_by"] for task in challenges if task["completed_by"]}
+            if completers:
+                placeholders = ",".join(["%s"] * len(completers))
+                cursor.execute(f"SELECT user_id,nickname FROM users WHERE user_id IN ({placeholders})",
+                               tuple(completers))
+                names = {u["user_id"]: u["nickname"] for u in cursor.fetchall()}
+                for task in challenges:
+                    task["nickname"] = names.get(task["completed_by"])
         event_finished = _group_finished(group)
         can_review = event_finished and group["status"] != "cancelled" and (is_host or is_approved_member)
         needs_review = False
@@ -1316,6 +1335,7 @@ def group_detail(group_id):
 
     return render_template(
         "member/friend_groups/group_detail.html",
+        challenges=challenges,
         group=group, is_host=is_host, my_membership=my_membership, members=members,
         total_members=total_members, can_view_members=can_view_members, itinerary=itinerary,
         host_tier=host_tier, can_review=can_review, event_finished=event_finished,
@@ -2368,6 +2388,132 @@ def _album_image_type(raw):
     return None
 
 
+def _group_challenges(cursor, group_id, *, lock=False):
+    # Same group-scoped storage as lifecycle events on the shared database.
+    query = "SELECT setting_value FROM app_settings WHERE setting_key=%s"
+    cursor.execute(query + (" FOR UPDATE" if lock else ""), (f"fg_challenges_{group_id}",))
+    row = cursor.fetchone()
+    return json.loads(row["setting_value"]) if row else []
+
+
+def _save_album_photo(cursor, group_id, upload, caption):
+    if not upload or not upload.filename:
+        raise ValueError("請選擇照片。")
+    raw = upload.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        raise ValueError("照片不能超過 5 MB。")
+    image_type = _album_image_type(raw)
+    if image_type not in ("jpeg", "png", "webp", "gif"):
+        raise ValueError("請上傳有效的 JPG、PNG、WEBP 或 GIF 圖片。")
+    stored_name = secrets.token_hex(20) + (".jpg" if image_type == "jpeg" else "." + image_type)
+    saved_path = _group_album_path(stored_name)
+    os.makedirs(os.path.dirname(saved_path), exist_ok=True)
+    with open(saved_path, "wb") as image_file:
+        image_file.write(raw)
+    if is_image_explicit(saved_path):
+        os.remove(saved_path)
+        raise ValueError("照片疑似含有不適當內容，已自動退回。")
+    try:
+        cursor.execute("""
+            INSERT INTO friend_group_album_photos (group_id,uploaded_by,stored_name,caption)
+            VALUES (%s,%s,%s,%s)
+        """, (group_id, session["user_id"], stored_name, caption.strip()[:300] or None))
+    except Exception:
+        os.remove(saved_path)
+        raise
+    return saved_path
+
+
+@friend_groups_bp.post("/groups/<int:group_id>/challenges")
+@login_required("member")
+def update_challenge(group_id):
+    token = session.get("challenge_token")
+    if not token or not secrets.compare_digest(token.encode(), request.form.get("token", "").encode()):
+        return "請重新整理揪團頁面再試一次。", 403
+    connection = _connection_or_home()
+    if connection is None:
+        return redirect(url_for("friend_groups.index"))
+    cursor = connection.cursor(dictionary=True)
+    user_id = session["user_id"]
+    action = request.form.get("action")
+    title = request.form.get("title", "").strip()
+    task_id = request.form.get("challenge_id", type=int)
+    saved_path = None
+    try:
+        group = _active_group_access(cursor, group_id, user_id)
+        if not group or group["status"] in ("cancelled", "interrupted"):
+            return "無法操作此團的挑戰。", 403
+        host = user_id == group["host_user_id"]
+        if action not in ("add", "edit", "delete", "complete", "undo"):
+            return "無效操作", 400
+        if not host and action in ("add", "edit", "delete"):
+            return "只有團長可以管理挑戰。", 403
+        if action in ("add", "edit") and not 1 <= len(title) <= 100:
+            raise ValueError("任務名稱需為 1 至 100 字。")
+        # Serialize first-time creation as well as updates for the same group.
+        cursor.execute("SELECT group_id FROM friend_groups WHERE group_id=%s FOR UPDATE", (group_id,))
+        if not cursor.fetchone():
+            return "找不到揪團", 404
+        tasks = _group_challenges(cursor, group_id, lock=True)
+        if action == "add":
+            tasks.append(dict(challenge_id=secrets.randbits(63), title=title,
+                              completed_by=None, completed_at=None, photo_id=None))
+            cursor.execute("""
+                SELECT DISTINCT m.user_id FROM friend_group_members m
+                WHERE m.group_id=%s AND m.status='approved' AND m.user_id<>%s
+                  AND (%s IS NULL OR EXISTS (
+                      SELECT 1 FROM trip_members tm WHERE tm.trip_id=%s
+                      AND tm.user_id=m.user_id AND tm.join_status='accepted'
+                  ))
+            """, (group_id, user_id, group["trip_id"], group["trip_id"]))
+            target = url_for("friend_groups.group_detail", group_id=group_id, _anchor="challenges")
+            for member in cursor.fetchall():
+                send_notification(cursor, member["user_id"], "friend_group", "system",
+                                  "共遊小挑戰有新任務", f"「{group['title']}」的團長新增了挑戰「{title}」。",
+                                  target)
+        else:
+            task = next((t for t in tasks if t["challenge_id"] == task_id), None)
+            if not task:
+                raise ValueError("找不到任務，可能已被刪除。")
+            if action == "delete":
+                tasks.remove(task)
+            elif action == "undo":
+                if not host and task["completed_by"] != user_id:
+                    return "僅限完成者或團長撤銷。", 403
+                task.update(completed_by=None, completed_at=None, photo_id=None)
+            elif task["completed_at"]:
+                raise ValueError("任務已完成。如需修改，請先撤銷完成紀錄。")
+            elif action == "edit":
+                task["title"] = title
+            else:
+                upload = request.files.get("photo")
+                if upload and upload.filename:
+                    saved_path = _save_album_photo(cursor, group_id, upload, "共遊小挑戰｜" + task["title"])
+                    task["photo_id"] = cursor.lastrowid
+                task.update(completed_by=user_id, completed_at=_taipei_now().strftime("%Y/%m/%d %H:%M"))
+        cursor.execute("""INSERT INTO app_settings (setting_key,setting_value,updated_by)
+                          VALUES (%s,%s,%s) ON DUPLICATE KEY UPDATE
+                          setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)""",
+                       (f"fg_challenges_{group_id}", json.dumps(tasks, ensure_ascii=False), user_id))
+        connection.commit()
+        saved_path = None
+        flash({"add": "已新增挑戰。", "edit": "已更新任務。", "delete": "已刪除任務。",
+               "complete": "挑戰完成！已更新全團進度。", "undo": "已撤銷完成紀錄。"}[action], "success")
+    except ValueError as error:
+        connection.rollback()
+        flash(str(error), "error")
+    except Exception:
+        connection.rollback()
+        current_app.logger.exception("更新共遊挑戰失敗")
+        flash("更新失敗，請稍後再試。", "error")
+    finally:
+        cursor.close()
+        connection.close()
+        if saved_path and os.path.isfile(saved_path):
+            os.remove(saved_path)
+    return redirect(url_for("friend_groups.group_detail", group_id=group_id, _anchor="challenges"))
+
+
 @friend_groups_bp.route("/groups/<int:group_id>/album", methods=["GET", "POST"])
 @login_required("member")
 def group_album(group_id):
@@ -2382,23 +2528,7 @@ def group_album(group_id):
             return redirect(url_for("friend_groups.index"))
         if request.method == "POST":
             upload = request.files.get("photo")
-            if not upload or not upload.filename:
-                raise ValueError("請選擇照片。")
-            raw = upload.read(5 * 1024 * 1024 + 1)
-            if len(raw) > 5 * 1024 * 1024:
-                raise ValueError("照片不能超過 5 MB。")
-            image_type = _album_image_type(raw)
-            if image_type not in ("jpeg", "png", "webp", "gif"):
-                raise ValueError("請上傳有效的 JPG、PNG、WEBP 或 GIF 圖片。")
-            stored_name = secrets.token_hex(20) + (".jpg" if image_type == "jpeg" else "." + image_type)
-            saved_path = _group_album_path(stored_name)
-            os.makedirs(os.path.dirname(saved_path), exist_ok=True)
-            with open(saved_path, "wb") as image_file:
-                image_file.write(raw)
-            cursor.execute("""
-                INSERT INTO friend_group_album_photos (group_id,uploaded_by,stored_name,caption)
-                VALUES (%s,%s,%s,%s)
-            """, (group_id, session["user_id"], stored_name, request.form.get("caption", "").strip()[:300] or None))
+            saved_path = _save_album_photo(cursor, group_id, upload, request.form.get("caption", ""))
             connection.commit()
             flash("照片已加入本團相簿。", "success")
             return redirect(url_for("friend_groups.group_album", group_id=group_id))

@@ -38,13 +38,39 @@ class PageTests(unittest.TestCase):
         client = app.test_client()
         with client.session_transaction() as s:
             s.update(user_id=4, role="member", tour_seen=True)
-        with patch("blueprints.member._connection_or_home", return_value=connection),              patch("blueprints.member._trip_unread_counts", return_value=({13: 2}, {13: 3})),              patch("blueprints.member._build_trips_timeline", return_value={}):
+        with patch("blueprints.member._connection_or_home", return_value=connection),              patch("blueprints.member._trip_unread_counts", return_value=({13: 2}, {13: 3})),              patch("blueprints.member._build_trips_timeline", return_value={}), \
+             patch("trip_views.table_available", return_value=False):
             html = client.get("/member/trips").get_data(as_text=True)
         self.assertIn("🔔 2 則新通知", html)
         self.assertIn("💬 3 則未讀訊息", html)
         self.assertIn('href="/member/trips/13#chat"', html)
         self.assertNotIn('id="trip-notices"', html)  # 旅程通知清單不要了
         self.assertIn("memberNotificationBell", html)  # 🔔 改成打開右下角鈴鐺
+
+    def test_my_trips_sorted_by_last_opened(self):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = []
+        connection = MagicMock()
+        connection.cursor.return_value = cursor
+        client = app.test_client()
+        with client.session_transaction() as s:
+            s.update(user_id=4, role="member", tour_seen=True)
+        with patch("blueprints.member._connection_or_home", return_value=connection), \
+             patch("blueprints.member._build_trips_timeline", return_value={}), \
+             patch("trip_views.table_available", return_value=True):
+            client.get("/member/trips")
+        sql = next(c[0][0] for c in cursor.execute.call_args_list if "FROM trip_members tm" in c[0][0])
+        self.assertIn("LEFT JOIN trip_views tv", sql)
+        self.assertIn("ORDER BY tv.last_viewed_at IS NULL, tv.last_viewed_at DESC, t.start_date ASC", sql)
+
+    def test_touch_records_open_time(self):
+        import trip_views
+        cursor = MagicMock()
+        with patch("trip_views.table_available", return_value=True):
+            trip_views.touch(cursor, 13, 4)
+        sql, params = cursor.execute.call_args[0]
+        self.assertIn("ON DUPLICATE KEY UPDATE last_viewed_at = NOW()", sql)
+        self.assertEqual(params, (13, 4))
 
 
 class SideMenuBadgeTests(unittest.TestCase):

@@ -215,6 +215,11 @@ class RouteTests(unittest.TestCase):
         response = self.call("/member/trips/13/assistant/ask", None, body={"message": "hi"})
         self.assertEqual(response.status_code, 403)
 
+    def test_viewer_cannot_ask(self):
+        # 查看者不能改行程，畫面上沒有行程助理；直接呼叫也擋下來，不會用掉 AI 額度
+        response = self.call("/member/trips/13/assistant/ask", {**TRIP, "member_role": "viewer"}, body={"message": "排輕鬆一點"})
+        self.assertEqual(response.status_code, 403)
+
 class ApplyClaimGuardTests(unittest.TestCase):
     """AI 說「按套用就會改」卻沒列出改動時：先請它重做一次；還是沒有就改成誠實的回答，不讓畫面出現沒有按鈕的「套用」。"""
     ITEMS = [item(1, day="2026-11-12", start=timedelta(hours=9, minutes=30), title="同心池"),

@@ -44,9 +44,17 @@
         return node;
     }
 
-    function showError(message) {
+    function showError(message, isOk) {
         errorEl.textContent = message || '';
         errorEl.hidden = !message;
+        errorEl.classList.toggle('is-ok', !!isOk);
+    }
+
+    // 「加入行程 …」指令的結果：成功時提示重新整理就能在每日行程看到，失敗把原因告訴發訊的人
+    function showCommandResult(command) {
+        if (!command) { showError(''); return; }
+        if (command.ok) showError(command.message + '（重新整理頁面即可在「每日行程」看到）', true);
+        else showError(command.message);
     }
 
     function postJson(url, body) {
@@ -351,7 +359,7 @@
         var body = { content: content };
         if (replyTo) body.reply_to = replyTo.id;
         postJson(form.action, body)
-            .then(function () { input.value = ''; cancelReply(); showError(''); return poll(); })
+            .then(function (data) { input.value = ''; cancelReply(); showCommandResult(data.command); return poll(); })
             .then(function () { listEl.scrollTop = listEl.scrollHeight; })
             .catch(function (err) { showError(err.message); })
             .then(function () { button.disabled = false; input.focus(); });

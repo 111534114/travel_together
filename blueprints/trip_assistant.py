@@ -74,6 +74,8 @@ def ask(trip_id):
     if error:
         return error
     try:
+        if not _can_edit(trip):  # 查看者不能改行程，畫面上也沒有行程助理
+            return jsonify(error="只有建立者和共同編輯者可以使用行程助理"), 403
         user_id = session["user_id"]
         used = trip_assistant.used_today(cursor, user_id)
         if used >= trip_assistant.DAILY_LIMIT:

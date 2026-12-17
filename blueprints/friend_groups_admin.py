@@ -89,6 +89,7 @@ def _parse_registration_deadline(form):
 @login_required("content_admin")
 def list_applications():
     status = request.args.get("status", "pending").strip()
+    keyword = request.args.get("keyword", "").strip()[:100]  # 搜尋申請人姓名/暱稱
     page = request.args.get("page", "1")
     page = int(page) if page.isdigit() and int(page) > 0 else 1
 
@@ -100,7 +101,7 @@ def list_applications():
         flash("資料庫連線失敗", "error")
         return render_template(
             "content_admin/friend_groups/applications.html",
-            applications=[], status=status, status_labels=APPLICATION_STATUS_LABELS,
+            applications=[], status=status, status_labels=APPLICATION_STATUS_LABELS, keyword=keyword,
             page=1, total_pages=1, total=0, feature_enabled=False,
         )
 
@@ -108,12 +109,23 @@ def list_applications():
     try:
         feature_enabled = _feature_enabled(cursor)
         params = []
-        where_clause = ""
+        conditions = []
         if status != "all":
-            where_clause = "WHERE a.status = %s"
+            conditions.append("a.status = %s")
             params.append(status)
+        if keyword:
+            conditions.append("(u.full_name LIKE %s OR u.nickname LIKE %s)")
+            params.extend([f"%{keyword}%"] * 2)
+        where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
-        cursor.execute(f"SELECT COUNT(*) AS total FROM friend_group_applications a {where_clause}", params)
+        cursor.execute(
+            f"""
+            SELECT COUNT(*) AS total FROM friend_group_applications a
+            JOIN users u ON u.user_id = a.user_id
+            {where_clause}
+            """,
+            params,
+        )
         total = cursor.fetchone()["total"]
         total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(page, total_pages)
@@ -138,7 +150,7 @@ def list_applications():
 
     return render_template(
         "content_admin/friend_groups/applications.html",
-        applications=applications, status=status, status_labels=APPLICATION_STATUS_LABELS,
+        applications=applications, status=status, status_labels=APPLICATION_STATUS_LABELS, keyword=keyword,
         page=page, total_pages=total_pages, total=total, feature_enabled=feature_enabled,
     )
 

@@ -20,7 +20,17 @@
         <div style="text-align: center; margin-bottom: 10px;">
             <img src="{{ url_for('static', filename='images/logo.png') }}" alt="走吧揪團 Logo" style="max-width: 180px; height: auto; display: inline-block;">
         </div>
-        <p class="subtitle" style="margin-top: 4px;">多人協作旅遊行程規劃系統</p>
+        <div class="auth-heading-row">
+            <div class="auth-mascots-left" aria-hidden="true">
+                <img src="{{ url_for('static', filename='images/mascot_dino.png') }}" alt="">
+                <img src="{{ url_for('static', filename='images/mascot_panda.png') }}" alt="">
+            </div>
+            <p class="subtitle" style="margin: 0;">多人協作旅遊行程規劃系統</p>
+            <div class="auth-mascots-right" aria-hidden="true">
+                <img src="{{ url_for('static', filename='images/mascot_sheep.png') }}" alt="">
+                <img src="{{ url_for('static', filename='images/mascot_hippo.png') }}" alt="">
+            </div>
+        </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}

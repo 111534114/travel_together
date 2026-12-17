@@ -17,7 +17,7 @@
         <div class="park-hours-result" id="parkHoursResult" hidden>
             <p><b id="parkHoursResultName"></b></p>
             <p>開園 <b id="parkHoursOpening"></b>　．　閉園 <b id="parkHoursClosing"></b></p>
-            <button type="button" class="member-btn primary small" id="parkHoursApply">套用到開始／結束時間</button>
+            <div class="park-hours-add-row" style="display:flex;justify-content:flex-end;"><button type="button" class="member-btn primary small" id="parkHoursAdd">加入這天行程</button></div>
         </div>
         <p class="park-hours-error" id="parkHoursError" hidden></p>
         <p class="form-hint">找不到樂園或查不到時間？<a id="parkHoursGoogle" href="https://www.google.com/search?q=%E6%A8%82%E5%9C%92%E7%87%9F%E6%A5%AD%E6%99%82%E9%96%93" target="_blank" rel="noopener">用 Google 查營業時間</a></p>
@@ -34,6 +34,7 @@
     var resultBox = document.getElementById('parkHoursResult');
     var errorBox = document.getElementById('parkHoursError');
     var queryUrl = "{{ url_for('member.park_hours', trip_id=trip.trip_id) }}";
+    var addUrl = "{{ url_for('member.add_park_hours', trip_id=trip.trip_id) }}";
     var lastHours = null;
     var search = document.getElementById('parkHoursSearch');
     var googleLink = document.getElementById('parkHoursGoogle');
@@ -108,15 +109,18 @@
             .catch(function () { errorBox.textContent = '查詢失敗，請確認網路連線後再試一次。'; errorBox.hidden = false; });
     }
 
-    function apply() {
-        if (!activeForm || !lastHours) return;
-        var modeSelect = activeForm.querySelector('.time-mode-select');
-        var startInput = activeForm.querySelector('[name="start_time"]');
-        var endInput = activeForm.querySelector('[name="end_time"]');
-        if (modeSelect) { modeSelect.value = 'range'; modeSelect.dispatchEvent(new Event('change')); }
-        if (startInput && lastHours.opening_time) startInput.value = lastHours.opening_time;
-        if (endInput && lastHours.closing_time) endInput.value = lastHours.closing_time;
-        close();
+    function addToTrip() {
+        // 用一般表單送出：伺服器會重新查時間、在這一天新增「遊樂園」項目，再回到每日行程(顯示成功或失敗訊息)
+        if (!lastHours) return;
+        var form = document.createElement('form');
+        form.method = 'post'; form.action = addUrl; form.style.display = 'none';
+        [['park', select.value], ['date', lastHours.date]].forEach(function (pair) {
+            var input = document.createElement('input');
+            input.type = 'hidden'; input.name = pair[0]; input.value = pair[1];
+            form.appendChild(input);
+        });
+        document.body.appendChild(form);
+        form.submit();
     }
 
     document.querySelectorAll('.park-hours-trigger').forEach(function (btn) {
@@ -124,7 +128,7 @@
     });
     document.getElementById('parkHoursClose').addEventListener('click', close);
     document.getElementById('parkHoursQuery').addEventListener('click', query);
-    document.getElementById('parkHoursApply').addEventListener('click', apply);
+    document.getElementById('parkHoursAdd').addEventListener('click', addToTrip);
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
 })();

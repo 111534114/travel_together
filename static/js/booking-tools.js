@@ -11,6 +11,18 @@
     });
   });
 
+  // 從「我的收藏」點「搜尋頁」會帶 ?search=hotel|flight|train#stay-search：打開對應分頁並捲到搜尋區。
+  // 等整頁(圖片、跑馬燈)載完再捲，不然上方內容撐開後位置會跑掉；用 load 也確保後面註冊的分頁監聽器都已經就緒。
+  window.addEventListener('load', () => {
+    const wanted = new URLSearchParams(location.search).get('search');
+    if (['hotel', 'flight', 'train'].includes(wanted)) {
+      document.querySelector(`.search-tab[data-tab="${wanted}"]`)?.click();
+    }
+    if (wanted || location.hash === '#stay-search') {
+      document.getElementById('stay-search')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
   // 側邊欄自己可以捲動；整個頁面捲回最上面時，側邊欄也跟著回到最上面，不然「排序」這一欄會被捲到看不見。
   (() => {
     const sidebar = document.querySelector('.results-sidebar');

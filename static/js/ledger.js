@@ -39,6 +39,11 @@
         var n = Math.round(Number(value) * 100) / 100;
         return n.toLocaleString('zh-TW', { maximumFractionDigits: 2 });
     }
+    // 行程幣別沒有小數(例如台幣)：換算和每人分攤都無條件進位到整數，跟存檔後的金額一樣
+    var tripWhole = zeroDecimalCurrencies.indexOf(tripCurrency) !== -1;
+    function tripMoney(value) {
+        return tripWhole ? Math.ceil(Number(value) - 1e-9).toLocaleString('zh-TW') : money(value);
+    }
     function el(tag, className, text) {
         var node = document.createElement(tag);
         if (className) node.className = className;
@@ -67,10 +72,10 @@
         var code = currencySelect.value;
         var converted = toTrip(amount, code);
         convertEl.textContent = code !== tripCurrency && amount
-            ? (converted == null ? '查不到這個幣別的匯率' : '約 ' + tripCurrency + ' ' + money(converted) + '（依目前匯率估算）') : '';
+            ? (converted == null ? '查不到這個幣別的匯率' : '約 ' + tripCurrency + ' ' + tripMoney(converted) + '（依目前匯率估算）') : '';
         var count = splitBoxes().filter(function (box) { return box.checked; }).length;
         splitPreview.textContent = count && amount && converted != null
-            ? (count === 1 ? '・個人支出 ' : '・' + count + ' 人平分，每人約 ') + tripCurrency + ' ' + money(converted / count) : '';
+            ? (count === 1 ? '・個人支出 ' : '・' + count + ' 人平分，每人約 ') + tripCurrency + ' ' + tripMoney(converted / count) : '';
     }
     [amountInput, currencySelect].forEach(function (input) { input.addEventListener('input', refreshHints); });
     form.addEventListener('change', function (e) { if (e.target.name === 'split_user_ids' || e.target === currencySelect) refreshHints(); });
@@ -100,6 +105,17 @@
     dialog.querySelectorAll('[data-ledger-close]').forEach(function (btn) { btn.addEventListener('click', close); });
     dialog.addEventListener('click', function (e) { if (e.target === dialog) close(); });  // 點視窗外面關掉
 
+    // ---------- 日期只能選行程期間 ----------
+    // 日期欄的 min／max 是行程的第一天和最後一天；修改舊帳時，如果那筆原本就在期間外（行程改過日期），
+    // 暫時放寬到包含它，不然瀏覽器會擋住整筆無法儲存（伺服器也允許日期沒改的舊帳）。
+    var dateInput = form.elements.expense_date;
+    var tripMin = dateInput.min, tripMax = dateInput.max;
+    function setDateBounds(keepDate) {
+        dateInput.min = keepDate && tripMin && keepDate < tripMin ? keepDate : tripMin;
+        dateInput.max = keepDate && tripMax && keepDate > tripMax ? keepDate : tripMax;
+    }
+    function inTrip(day) { return (!tripMin || day >= tripMin) && (!tripMax || day <= tripMax); }
+
     // ---------- 記一筆 ----------
     function openNew() {
         editingId = null;
@@ -109,6 +125,7 @@
         var saved = null;
         try { saved = localStorage.getItem(CURRENCY_KEY); } catch (e) {}
         currencySelect.value = saved && currencySelect.querySelector('option[value="' + saved + '"]') ? saved : tripCurrency;
+        setDateBounds(null);
         form.elements.expense_date.value = root.dataset.defaultDate;
         payerSelect.value = String(me);
         splitBoxes().forEach(function (box) { box.checked = true; });
@@ -142,6 +159,7 @@
             form.elements.expense_name.value = data.name;
             amountInput.value = data.amount;
             currencySelect.value = currencySelect.querySelector('option[value="' + data.currency + '"]') ? data.currency : tripCurrency;
+            setDateBounds(data.date);
             form.elements.expense_date.value = data.date;
             payerSelect.value = String(data.payer_id);
             var cat = data.category_id && form.querySelector('input[name="category_id"][value="' + data.category_id + '"]');
@@ -169,7 +187,7 @@
                 data.splits.forEach(function (s) {
                     var li = el('li');
                     li.appendChild(el('span', '', s.name + (s.user_id === me ? '（你）' : '')));
-                    li.appendChild(el('span', '', tripCurrency + ' ' + money(s.amount)));
+                    li.appendChild(el('span', '', tripCurrency + ' ' + tripMoney(s.amount)));
                     var paid = s.status !== 'unpaid';
                     li.appendChild(el('em', paid ? 'paid' : 'unpaid', s.user_id === data.payer_id ? '付錢的人' : (paid ? '已還' : '未還')));
                     list.appendChild(li);
@@ -215,7 +233,7 @@
                 if (data.amount != null) amountInput.value = data.amount;
                 if (data.currency && currencySelect.querySelector('option[value="' + String(data.currency).toUpperCase() + '"]')) currencySelect.value = String(data.currency).toUpperCase();
                 var day = data.date || (data.itinerary && data.itinerary.date);
-                if (day) form.elements.expense_date.value = day;
+                if (day && inTrip(day)) form.elements.expense_date.value = day;  // 收據日期不在行程期間就不帶入
                 var note = [data.merchant, data.details].filter(Boolean).join('｜');
                 if (note) form.elements.note.value = note;
                 pickCategory(KIND_TO_CATEGORY[data.kind] || (/餐|食|飲/.test(note + (data.expense_name || '')) ? '餐飲' : '其他'));

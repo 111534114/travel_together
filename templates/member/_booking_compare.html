@@ -5,7 +5,7 @@
          data-add-url="{{ url_for('booking_compare.add_hotel', trip_id=trip.trip_id, compare_id=0) }}">
     <div class="bc-head">
         <h3>🔎 機票＋住宿比價</h3>
-        <p>住宿、機票、高鐵、台鐵可以分開查，也可以一起比，組出「最便宜／最划算／最舒適」三個方案（只比住宿時是「最便宜／最近」兩間）。日期、目的地、人數、預算會自動帶入這趟行程。</p>
+        <p>住宿、機票、高鐵、台鐵可以分開查，也可以一起比，組出「最便宜／最划算／最舒適」三個方案（只比住宿時是「最便宜／離行程最近／評價最高」，依固定標準挑選）。日期、目的地、人數、預算會自動帶入這趟行程。</p>
     </div>
 
     {% if not compare_ready %}
@@ -67,7 +67,8 @@
             <p class="bc-warn">{{ c.error_message or '比價沒有成功，請再試一次' }}</p>
         {% elif c.result %}
             {% set r = c.result %}
-            {% if r.summary %}<p class="bc-summary">🤖 {{ r.summary }}</p>{% endif %}
+            {% if r.summary %}<p class="bc-summary">{{ '📋' if r.rules else '🤖' }} {{ r.summary }}</p>{% endif %}
+            {% if r.rules %}<details class="bc-rules"><summary>怎麼挑的？三個方案的標準</summary><dl>{% for label, rule in r.rules %}<dt>{{ label }}</dt><dd>{{ rule }}</dd>{% endfor %}</dl><p>都只從這次查到、有報價的住宿裡挑；同一間可能同時符合好幾個標準。</p></details>{% endif %}
             <div class="bc-options">
                 {% for o in r.options %}
                 <article class="bc-option kind-{{ o.kind }}">

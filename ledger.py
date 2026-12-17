@@ -8,7 +8,7 @@
 """
 from collections import OrderedDict
 from datetime import date
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, Decimal
 
 # 記帳的類別：名稱 → 圖示。categories 資料表裡沒有的會自動補上(類別管理頁一樣可以看到、修改)
 CATEGORY_ICONS = OrderedDict([
@@ -22,7 +22,8 @@ CURRENCY_LABELS = {
     "TWD": "新台幣", "JPY": "日圓", "KRW": "韓元", "USD": "美元", "EUR": "歐元", "HKD": "港幣", "CNY": "人民幣",
     "THB": "泰銖", "SGD": "新加坡幣", "VND": "越南盾", "MYR": "馬幣", "GBP": "英鎊", "AUD": "澳幣",
 }
-ZERO_DECIMAL_CURRENCIES = {"JPY", "KRW", "VND"}
+# 沒有小數的幣別：輸入金額只能是整數；行程幣別是這些時，每人分攤一律無條件進位到整數(台幣實際付錢不會有小數)
+ZERO_DECIMAL_CURRENCIES = {"TWD", "JPY", "KRW", "VND"}
 WEEKDAYS = "一二三四五六日"
 CENT = Decimal("0.01")
 
@@ -48,8 +49,18 @@ def ensure_categories(cursor):
             for r in rows]
 
 
-def split_equally(total, user_ids):
-    """把總額平均分給這些人(以分為單位，除不盡的零頭從前面的人開始多分 1 分，加起來剛好等於總額)。"""
+def whole_up(value):
+    """無條件進位到整數，例如 37.5 → 38、25.01 → 26。"""
+    return Decimal(value).to_integral_value(rounding=ROUND_CEILING)
+
+
+def split_equally(total, user_ids, currency=None):
+    """把總額平均分給這些人。
+    currency(行程幣別)沒有小數時(例如台幣)：每人都是 總額÷人數 無條件進位到整數，所以加起來可能比總額多一點點。
+    其他幣別：以分為單位，除不盡的零頭從前面的人開始多分 1 分，加起來剛好等於總額。"""
+    if currency in ZERO_DECIMAL_CURRENCIES:
+        share = whole_up(Decimal(total) / len(user_ids))
+        return [(uid, share) for uid in user_ids]
     total = Decimal(total).quantize(CENT)
     count = len(user_ids)
     base = (total / count).quantize(CENT, rounding=ROUND_DOWN)
@@ -93,8 +104,17 @@ def settlements(expenses, members):
     return result
 
 
-def build(expenses, members, me, categories, today=None):
-    """整理成畫面要用的樣子：照日期分組的帳目、我的分攤、總花費、結餘。"""
+def _whole_expense(expense):
+    """舊資料可能存了小數(例如 37.50)：行程幣別沒有小數時，畫面上每人分攤一律無條件進位。"""
+    splits = [dict(s, split_amount=whole_up(s["split_amount"])) for s in expense.get("splits") or []]
+    return dict(expense, splits=splits, **({} if splits else {"amount": whole_up(expense["amount"])}))
+
+
+def build(expenses, members, me, categories, today=None, currency=None):
+    """整理成畫面要用的樣子：照日期分組的帳目、我的分攤、總花費、結餘。
+    currency 是行程幣別；沒有小數的幣別(台幣)每人分攤會先無條件進位，所有合計、結餘都用進位後的金額算。"""
+    if currency in ZERO_DECIMAL_CURRENCIES:
+        expenses = [_whole_expense(e) for e in expenses]
     icon_of = {c["category_id"]: c["icon"] for c in categories}
     name_of_cat = {c["category_id"]: c["name"] for c in categories}
     actual = [e for e in expenses if e.get("expense_type", "actual") == "actual"]

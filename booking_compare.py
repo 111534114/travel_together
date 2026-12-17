@@ -2,7 +2,7 @@
 
 使用者填出發地(必填)、可以再補一句要求；日期、目的地、人數、預算從行程帶入。
 AI Agent 自己決定要查什麼(出國：機票＋飯店；台灣國內：高鐵／台鐵＋飯店)，再從查到的結果挑出
-💰 最便宜／⚖️ 最划算／🛋️ 最舒適 三個組合。只比住宿時改成 💰 最便宜／📍 最近 兩間，由伺服器自己挑。
+💰 最便宜／⚖️ 最划算／🛋️ 最舒適 三個組合。只比住宿時改成 💰 最便宜／📍 離行程最近／⭐ 評價最高，由伺服器依 HOTEL_RULES 的固定標準自己挑。
 
 價錢一定是真的：AI 只能用「結果編號」挑選，每個價錢、總價都由伺服器用實際查到的資料自己算。
 付費查詢(SerpApi 機票、飯店)一次比價最多 MAX_PAID_SEARCHES 次；火車用政府 TDX 資料(免費)，另外限制次數。
@@ -32,7 +32,8 @@ MAX_HOTEL_NIGHTS_TO_ADD = 30
 STALE_MINUTES = 6
 SHOW_LATEST = 3
 TABLE_MISSING_MESSAGE = "比價的資料表還沒建立，請系統管理員執行 database/migrate_1126_booking_compare.sql"
-KIND_LABELS = {"cheapest": "💰 最便宜", "balanced": "⚖️ 最划算", "comfort": "🛋️ 最舒適", "nearest": "📍 最近"}
+KIND_LABELS = {"cheapest": "💰 最便宜", "balanced": "⚖️ 最划算", "comfort": "🛋️ 最舒適",
+               "nearest": "📍 離行程最近", "top_rated": "⭐ 評價最高"}
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS trip_booking_compares (
@@ -130,7 +131,7 @@ def latest(cursor, trip_id, limit=SHOW_LATEST):
         if row["result"] and row["result"].get("options"):
             options = row["result"]["options"]
             if hotel_only(row["result"].get("scope")):  # 舊的只比住宿結果也只顯示最便宜／最近
-                options = [o for o in options if o.get("kind") in ("cheapest", "nearest")]
+                options = [o for o in options if o.get("kind") in HOTEL_KINDS + ("comfort",)]  # comfort：改名前的舊結果
             row["result"]["options"] = merge_same_options(options)
         rows.append(row)
     return rows
@@ -188,31 +189,73 @@ def _coords(hotel):
     return (lat, lng) if lat is not None and lng is not None else None
 
 
-def pick_hotel_options(hotels, stops=None):
-    """只比住宿：伺服器自己挑每晚最便宜、和離「每日最後一個行程」最近的飯店。
-    stops 是每晚的最後行程位置(night_stops)，有好幾晚就挑平均距離最短的一間。
-    行程還沒有排(或沒有座標)時，用查到的飯店位置中位數當作市中心。回傳給 build_options 用的方案清單。"""
+TOP_RATED_MIN_REVIEWS = 50  # 評論太少的評分不可靠，評價最高優先從評論數夠多的住宿裡挑
+# 只比住宿時的三個方案與挑選標準(固定規則，伺服器自己挑，不交給 AI)；畫面上也會顯示這份說明
+HOTEL_KINDS = ("cheapest", "nearest", "top_rated")
+HOTEL_RULES = [
+    ("💰 最便宜", "整趟住宿總價最低（同價選評分高的）。"),
+    ("📍 離行程最近", "離每晚「當天最後一個行程」的平均直線距離最短（同距離選總價便宜的）；"
+                    "行程還沒排地點時，改用查到住宿的中心位置。"),
+    ("⭐ 評價最高", f"評論 {TOP_RATED_MIN_REVIEWS} 則以上的住宿中 Google 評分最高（同分比星級，再比評論數，再比總價）；"
+                  f"沒有住宿達到 {TOP_RATED_MIN_REVIEWS} 則評論時，從全部住宿裡比。"),
+]
+
+
+def _km_text(km):
+    return "不到 0.1 公里" if km < 0.05 else f"約 {km:.1f} 公里"
+
+
+def stay_price(hotel, nights, rooms):
+    """整趟住宿的總價：只要一間房時用訂房網站給的總價，否則每晚房價 × 晚數 × 間數。卡片上的金額也是用這個算。"""
+    per_night = _money(hotel["price"])
+    stay_total = _money(hotel.get("total_price"))
+    return stay_total if (stay_total and rooms == 1) else per_night * max(1, nights) * rooms
+
+
+def pick_hotel_options(hotels, stops=None, nights=1, rooms=1):
+    """只比住宿：依 HOTEL_RULES 的固定標準挑出最便宜、離行程最近、評價最高三間。
+    stops 是每晚的最後行程位置(night_stops)。回傳給 build_options 用的方案清單(照 HOTEL_KINDS 的順序)。"""
     priced = {key: hotel for key, hotel in (hotels or {}).items() if _money(hotel.get("price")) is not None}
     if not priced:
         return []
-    cheapest = min(priced, key=lambda key: _money(priced[key]["price"]))
-    options = [{"kind": "cheapest", "hotel_id": cheapest, "reason": "查到的住宿裡每晚最便宜"}]
+    total = lambda key: stay_price(priced[key], nights, rooms)
+    rating = lambda key: _money(priced[key].get("rating")) or 0
+    reviews = lambda key: int(_money(priced[key].get("reviews")) or 0)
+    star = lambda key: _money(priced[key].get("star")) or 0
+
+    cheapest = min(priced, key=lambda key: (total(key), -rating(key)))
+    options = [{"kind": "cheapest", "hotel_id": cheapest,
+                "reason": f"整趟住宿總價 NT$ {round(total(cheapest)):,}，是查到的住宿裡最便宜的"}]
+
     located = {key: _coords(hotel) for key, hotel in priced.items() if _coords(hotel)}
-    if not located:
-        return options
-    points = [(stop[0], stop[1]) for stop in stops or []]
-    if points:
-        titles = list(dict.fromkeys(stop[2] for stop in stops if len(stop) > 2 and stop[2]))
-        where = (f"每日最後一個行程「{'、'.join(titles[:2])}{'等' if len(titles) > 2 else ''}」"
-                 + ("平均" if len(points) > 1 else ""))
-    else:
-        lats, lngs = sorted(c[0] for c in located.values()), sorted(c[1] for c in located.values())
-        points, where = [(lats[len(lats) // 2], lngs[len(lngs) // 2])], "市中心(行程還沒排地點，依查到的住宿分布估計)"
-    distance = {key: sum(_km(coords, point) for point in points) / len(points) for key, coords in located.items()}
-    nearest = min(distance, key=distance.get)
-    options.append({"kind": "nearest", "hotel_id": nearest,
-                    "reason": f"離{where}約 {distance[nearest]:.1f} 公里，是查到的住宿裡最近的"})
+    if located:
+        points = [(stop[0], stop[1]) for stop in stops or []]
+        if points:
+            titles = list(dict.fromkeys(stop[2] for stop in stops if len(stop) > 2 and stop[2]))
+            where = (f"每日最後一個行程「{'、'.join(titles[:2])}{'等' if len(titles) > 2 else ''}」"
+                     + ("平均" if len(points) > 1 else ""))
+        else:
+            lats, lngs = sorted(c[0] for c in located.values()), sorted(c[1] for c in located.values())
+            points, where = [(lats[len(lats) // 2], lngs[len(lngs) // 2])], "查到住宿的中心位置(行程還沒排地點)"
+        distance = {key: sum(_km(coords, point) for point in points) / len(points) for key, coords in located.items()}
+        nearest = min(distance, key=lambda key: (round(distance[key], 2), total(key)))
+        options.append({"kind": "nearest", "hotel_id": nearest,
+                        "reason": f"離{where}直線距離{_km_text(distance[nearest])}，是查到的住宿裡最近的"})
+
+    rated = [key for key in priced if rating(key)]
+    trusted = [key for key in rated if reviews(key) >= TOP_RATED_MIN_REVIEWS]
+    if rated:
+        best = max(trusted or rated, key=lambda key: (rating(key), star(key), reviews(key), -total(key)))
+        detail = f"Google 評分 {rating(best):g}（{reviews(best):,} 則評論）" + (f"・{star(best):g} 星" if star(best) else "")
+        scope = f"評論 {TOP_RATED_MIN_REVIEWS} 則以上的住宿裡" if trusted else f"查到的住宿裡(評論都不到 {TOP_RATED_MIN_REVIEWS} 則)"
+        options.append({"kind": "top_rated", "hotel_id": best, "reason": f"{detail}，是{scope}評分最高的"})
     return options
+
+
+def hotel_summary(options, hotel_count):
+    """只比住宿的總結由伺服器自己寫，跟卡片一定一致(不讓 AI 推薦別間)。"""
+    picks = "；".join(f"{o['label']}：{o['lines'][0]['title']}" for o in options if o.get("lines"))
+    return f"這次查到 {hotel_count} 間有報價的住宿，依固定標準挑出 {picks}。" if picks else ""
 
 
 def is_domestic(trip):
@@ -455,7 +498,7 @@ def build_options(tools, trip, raw_options):
             else:
                 per_night = _money(hotel["price"])
                 stay_total = _money(hotel.get("total_price"))
-                price = stay_total if (stay_total and rooms == 1) else per_night * nights * rooms
+                price = stay_price(hotel, nights, rooms) if nights else 0
                 detail = hotel.get("detail") or {}
                 lines.append({"type": "hotel", "icon": "🏨", "title": hotel.get("name"),
                               "detail": "・".join(filter(None, [f"{hotel.get('rating')} 分" if hotel.get("rating") else "",
@@ -474,7 +517,7 @@ def build_options(tools, trip, raw_options):
         if not lines:
             continue
         seen.add(kind)
-        options.append({"kind": kind, "label": KIND_LABELS[kind], "reason": str(raw.get("reason") or "")[:80],
+        options.append({"kind": kind, "label": KIND_LABELS[kind], "reason": str(raw.get("reason") or "")[:120],
                         "lines": lines, "total": round(total), "estimated": estimated,
                         "per_person": round(total / max(1, people)),
                         "budget": round(budget) if budget else None,
@@ -508,7 +551,7 @@ def compare(trip, origin, request_text, people, scope=None, stops=None):
     stop_titles = list(dict.fromkeys(stop[2] for stop in stops or [] if len(stop) > 2 and stop[2]))[:5]
     hotel_hint = ""
     if only_hotel:
-        hotel_hint = "\n只比住宿：伺服器會自己挑「最便宜」和「最近」兩間，你只要查飯店並寫 summary(不要提三個方案)，options 回傳 [] 即可。"
+        hotel_hint = "\n只比住宿：伺服器會依固定標準自己挑「最便宜」「離行程最近」「評價最高」三間並寫總結，你只要查飯店(盡量查到評分、位置都有差異的選擇)；summary 寫空字串、options 回傳 [] 即可。"
         if stop_titles:
             hotel_hint += (f"「最近」是指離每天最後一個行程最近，這幾天最後的行程是：{'、'.join(stop_titles)}。"
                            "查飯店時 area 請用這附近的區域。")
@@ -523,23 +566,26 @@ def compare(trip, origin, request_text, people, scope=None, stops=None):
         f"<request>{request_text or '沒有特別要求'}</request>"
     )
     answer, trace = run_agent(SYSTEM_PROMPT, prompt, tools.tools(), max_turns=5, timeout=45)
-    raw_options = pick_hotel_options(tools.hotels, stops) if only_hotel else answer.get("options")
+    raw_options = (pick_hotel_options(tools.hotels, stops, max(0, (tools.end - tools.start).days), rooms_needed(people))
+                   if only_hotel else answer.get("options"))
     options, rejected = build_options(tools, trip, raw_options)
+    summary = hotel_summary(options, len(tools.hotels)) if only_hotel else str(answer.get("summary") or "")
     duplicated = len(options) - len(merge_same_options(options))
     options = merge_same_options(options)
-    if duplicated and "hotel" in scope and len(tools.hotels) < (2 if only_hotel else 3):
+    if duplicated and "hotel" in scope and len(tools.hotels) < 3:
         nights = max(0, (tools.end - tools.start).days)
         rejected.append(f"這次只查到 {len(tools.hotels)} 間有報價的飯店"
                         + (f"（連住 {nights} 晚能給報價的飯店比較少）" if nights >= 7 else "")
                         + "，所以方案重疊了；可以縮短日期、分段訂房，或在要求裡寫想住的區域再比一次。")
     result = {
-        "summary": str(answer.get("summary") or "")[:400],
+        "summary": summary[:400],
         "options": options,
         "notes": [str(note)[:100] for note in (answer.get("notes") or [])[:3]] + rejected,
         "people": people, "nights": max(0, (tools.end - tools.start).days), "rooms": rooms_needed(people),
         "searched_at": datetime.now().strftime("%m/%d %H:%M"), "paid_calls": tools.paid_calls,
         "domestic": is_domestic(trip), "scope": scope,
         "scope_labels": [SCOPE_LABELS[key] for key in scope],
+        "rules": HOTEL_RULES if only_hotel else [],
     }
     if not options:
         result["summary"] = result["summary"] or "這次沒有查到可以組合的結果，可以換個出發地或要求再試一次。"

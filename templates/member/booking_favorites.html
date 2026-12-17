@@ -53,9 +53,9 @@
 <h1>我的收藏</h1>
 <p class="fav-intro">價格為收藏時的參考價，實際票價與空位請重新查詢確認。</p>
 {% for kind, label, empty_text, search_url in [
-     ('hotel', '想住的住宿', '還沒有收藏住宿', url_for('member_home')),
-     ('flight', '機票收藏', '還沒有收藏航班', url_for('member_home')),
-     ('train', '火車收藏', '還沒有收藏車次', url_for('member_home'))] %}
+     ('hotel', '想住的住宿', '還沒有收藏住宿', url_for('member.dashboard', search='hotel', _anchor='stay-search')),
+     ('flight', '機票收藏', '還沒有收藏航班', url_for('member.dashboard', search='flight', _anchor='stay-search')),
+     ('train', '高鐵／火車收藏', '還沒有收藏車次', url_for('member.dashboard', search='train', _anchor='stay-search'))] %}
 <section class="fav-section">
   <div class="fav-section-head"><h2>{{ label }}</h2>{% if groups[kind] or live.get(kind) %}<span>{{ (groups[kind]|length) + (live.get(kind, [])|length) }} 筆</span>{% endif %}</div>
   <div class="fav-list">

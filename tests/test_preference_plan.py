@@ -219,9 +219,13 @@ def post_vote(data, trip=TRIP):
 
 
 class VoteRouteTests(unittest.TestCase):
-    def test_viewer_can_start_votes_for_picked_items(self):
-        votes, items, connection = post_vote({"pick": ["attraction:4:2026-12-01", "attraction:999:2026-12-01"], "vote_days": "2"},
-                                             trip={**TRIP, "member_role": "viewer"})
+    def test_viewer_cannot_start_votes(self):
+        votes, _, connection = post_vote({"pick": ["attraction:4:2026-12-01"]}, trip={**TRIP, "member_role": "viewer"})
+        self.assertEqual(votes, [])
+        connection.commit.assert_not_called()
+
+    def test_editor_starts_votes_for_picked_items(self):
+        votes, items, connection = post_vote({"pick": ["attraction:4:2026-12-01", "attraction:999:2026-12-01"], "vote_days": "2"})
         self.assertEqual(len(votes), 1)                     # 推薦清單外的 id 不會發起
         self.assertIn("九份老街", votes[0][2])
         self.assertEqual(items[0][2:5], ("attraction", 4, date(2026, 12, 1)))

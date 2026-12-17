@@ -21,6 +21,7 @@ from nearby_attractions import find_nearby_attractions
 from notification_preferences import NOTIFICATION_CATEGORIES, get_preferences, save_preferences, send_notification
 import trip_preferences
 import pref_plan_votes
+import trip_views
 from config import GOOGLE_MAPS_BROWSER_KEY
 from db import get_db_connection
 from blueprints.locations import COUNTRY_CONTINENT, WORLD_CONTINENTS
@@ -34,6 +35,7 @@ import proposal_review
 import pre_trip_check
 import pending_actions
 import booking_compare
+import chat_commands
 from place_matching import SITE_PLACE_COLUMNS, find_site_place, normalize_name, search_site_places, similarity
 import currency_rates
 import ledger
@@ -689,16 +691,20 @@ def my_trips():
             ORDER BY t.deleted_at DESC
         """, (TRIP_TRASH_DAYS, user_id))
         deleted_trips = cursor.fetchall()
-        cursor.execute("""
+        # 最後打開的行程排最前面；從來沒打開過的(例如剛被邀請加入)排在後面，照出發日期
+        viewed = trip_views.table_available(cursor)
+        cursor.execute(f"""
             SELECT t.*, co.name AS country, ci.name AS city, tm.member_role,
+                   {'tv.last_viewed_at' if viewed else 'NULL'} AS last_viewed_at,
                    (SELECT COUNT(*) FROM itineraries i WHERE i.trip_id=t.trip_id) AS itinerary_count,
                    (SELECT COUNT(*) FROM trip_members tm2 WHERE tm2.trip_id=t.trip_id AND tm2.join_status='accepted') AS member_count
             FROM trip_members tm
             JOIN trips t ON t.trip_id = tm.trip_id
             JOIN countries co ON co.country_id = t.country_id
             JOIN cities ci ON ci.city_id = t.city_id
+            {'LEFT JOIN trip_views tv ON tv.trip_id = t.trip_id AND tv.user_id = tm.user_id' if viewed else ''}
             WHERE tm.user_id=%s AND tm.join_status='accepted' AND t.deleted_at IS NULL
-            ORDER BY t.start_date ASC, t.created_at DESC
+            ORDER BY {'tv.last_viewed_at IS NULL, tv.last_viewed_at DESC, ' if viewed else ''}t.start_date ASC, t.created_at DESC
         """, (user_id,))
         trips = cursor.fetchall()
         notice_unread, chat_unread = _trip_unread_counts(cursor, user_id, [t["trip_id"] for t in trips])
@@ -2502,8 +2508,9 @@ def trip_detail(trip_id):
             LIMIT 20
         """, (trip["country_id"], trip["city_id"])); popular_attractions = cursor.fetchall()
         expense_categories = ledger.ensure_categories(cursor)
-        connection.commit()  # 第一次用記帳時會補上預設類別，要存起來
-        ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories)
+        trip_views.touch(cursor, trip_id, session["user_id"])  # 「我的旅程」把剛打開的行程排最前面
+        connection.commit()  # 第一次用記帳時會補上預設類別，要存起來；也存下這次打開行程的時間
+        ledger_data = ledger.build(expenses, members, session["user_id"], expense_categories, currency=trip["currency"])
         actual = ledger_data["total"]  # 已花多少：換成行程幣別後加總(只算實際支出)
         transport_summary = _summarize_transport_time(itinerary)
         trip["low_carbon_summary"] = active_travel_summary(itinerary)
@@ -2957,7 +2964,8 @@ def apply_preference_plan(trip_id):
 @member_bp.route("/trips/<int:trip_id>/preferences/plan/vote", methods=["POST"])
 @login_required("member")
 def vote_preference_plan(trip_id):
-    """把「偏好行程」勾選的項目發起投票（每個地點一個贊成／反對投票），所有旅伴都可以發起。"""
+    """把「偏好行程」勾選的項目發起投票（每個地點一個贊成／反對投票）。查看者看不到偏好行程，只有建立者和共同編輯者可以發起；
+    所有旅伴都可以在「投票」投票。"""
     back = redirect(url_for("member.trip_detail", trip_id=trip_id, side="prefplan") + "#itinerary")
     connection = _connection_or_home()
     if connection is None: return redirect(url_for("member.dashboard"))
@@ -2966,6 +2974,8 @@ def vote_preference_plan(trip_id):
         trip = _member_access(cursor, trip_id, session["user_id"])
         if not trip:
             flash("找不到這個行程。", "error"); return redirect(url_for("member.dashboard"))
+        if not _can_edit(trip):
+            flash("只有建立者或共同編輯者可以從偏好行程發起投票。", "error"); return back
         if not pref_plan_votes.table_available(cursor):
             flash("投票功能的資料表還沒建立，請聯絡系統管理員。", "error"); return back
         if not request.form.getlist("pick"):
@@ -4619,12 +4629,32 @@ def chat_send(trip_id):
                               url_for("member.trip_detail", trip_id=trip_id) + "#chat", trip_id=trip_id)
             notified.add(replied["user_id"])
         _notify_mentions(cursor, trip, mention_members, content, "#chat", session["user_id"], exclude_ids=notified, place="聊天室")
+        command = _run_chat_command(cursor, trip, content, message_id)
         connection.commit()
     except Exception:
         connection.rollback(); return jsonify(error="訊息送出失敗，請再試一次。"), 500
     finally:
         cursor.close(); connection.close()
-    return jsonify(ok=True, message_id=message_id)
+    return jsonify(ok=True, message_id=message_id, command=command)
+
+
+def _run_chat_command(cursor, trip, content, message_id):
+    """聊天室關鍵字指令（目前只有「加入行程 …」）。成功時在聊天室回一則確認訊息讓大家都看到；
+    失敗只回給發訊的人看。指令出錯不影響原本那則訊息送出。"""
+    parsed = chat_commands.parse_add_itinerary(content)
+    if parsed is None:
+        return None
+    if not _can_edit(trip):
+        return {"ok": False, "message": "只有團長或可編輯的旅伴能用「加入行程」把項目排進行程。"}
+    try:
+        ok, text = chat_commands.add_to_itinerary(cursor, trip, session["user_id"], parsed)
+    except Exception:
+        current_app.logger.exception("聊天室加入行程失敗 trip_id=%s", trip.get("trip_id"))
+        return {"ok": False, "message": "加入行程失敗，請再試一次。"}
+    if ok:
+        _post_chat_message(cursor, trip["trip_id"], session["user_id"], text,
+                           reply_to=message_id if _chat_reply_available(cursor) else None)
+    return {"ok": ok, "message": text}
 
 
 @member_bp.route("/trips/<int:trip_id>/chat/<int:message_id>/remove", methods=["POST"])
@@ -4698,6 +4728,13 @@ def chat_nudge_vote(trip_id, vote_id):
     return jsonify(ok=True, message_id=message_id)
 
 
+def _date_in_trip(value, trip):
+    try:
+        return trip["start_date"] <= date.fromisoformat(str(value)[:10]) <= trip["end_date"]
+    except ValueError:
+        return False
+
+
 @member_bp.route("/trips/<int:trip_id>/expenses", methods=["POST"])
 @login_required("member")
 def add_expense(trip_id):
@@ -4729,6 +4766,7 @@ def add_expense(trip_id):
         elif not split_ids: flash("請至少勾選一位分攤的成員。", "error")
         elif item_error: flash(item_error, "error")
         elif not name or amount is None or not request.form.get("expense_date"): flash("請完整填寫費用名稱、金額（或發票明細）與日期。", "error")
+        elif not _date_in_trip(request.form["expense_date"], trip): flash(f"費用日期要在行程期間內（{trip['start_date'].strftime('%m/%d')}～{trip['end_date'].strftime('%m/%d')}）。", "error")
         else:
             payer_id = session["user_id"]
             cursor.execute("""INSERT INTO expenses (trip_id,created_by,payer_id,expense_name,expense_type,scope,amount,currency,expense_date,note)
@@ -4742,11 +4780,7 @@ def add_expense(trip_id):
                                (expense_id, item["date"], item["description"], item["amount"], receipt_path, idx))
 
             if scope == "shared":
-                member_count = len(split_ids)
-                base_share = (amount / member_count).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-                remainder_cents = int(((amount - base_share * member_count) * 100).to_integral_value())
-                for idx, uid in enumerate(split_ids):
-                    share = base_share + (Decimal("0.01") if idx < remainder_cents else Decimal("0"))
+                for uid, share in ledger.split_equally(amount, split_ids, trip["currency"]):
                     status = "paid" if uid == payer_id else "unpaid"
                     cursor.execute(
                         "INSERT INTO expense_splits (expense_id,user_id,split_amount,settlement_status,paid_at) VALUES (%s,%s,%s,%s,%s)",
@@ -4804,6 +4838,9 @@ def save_ledger_expense(trip_id, expense_id=None):
                 flash("找不到這筆帳。", "error"); return back
             if not _ledger_permission(trip, existing):
                 flash("只有記這筆的人、付錢的人或行程建立者可以修改。", "error"); return back
+        # 日期只能是行程期間；修改舊帳時沒動到日期就照舊（行程改過日期後，舊帳可能落在期間外）
+        if not (trip["start_date"] <= expense_date <= trip["end_date"]) and not (existing and existing.get("expense_date") == expense_date):
+            flash(f"記帳日期要在行程期間內（{trip['start_date'].strftime('%m/%d')}～{trip['end_date'].strftime('%m/%d')}）。", "error"); return back
 
         currency = form.get("currency", trip["currency"]).strip().upper()
         if currency != trip["currency"] and currency not in ledger.CURRENCIES:
@@ -4843,7 +4880,7 @@ def save_ledger_expense(trip_id, expense_id=None):
                            (trip_id, category_id, session["user_id"], payer_id, name, scope, amount, currency, expense_date, note, new_receipt))
             expense_id = cursor.lastrowid
         now = datetime.now()
-        for uid, share in ledger.split_equally(total_in_trip, split_ids):
+        for uid, share in ledger.split_equally(total_in_trip, split_ids, trip["currency"]):
             paid = uid == payer_id  # 付錢的人自己那一份不用還
             cursor.execute("INSERT INTO expense_splits (expense_id,user_id,split_amount,settlement_status,paid_at) VALUES (%s,%s,%s,%s,%s)",
                            (expense_id, uid, share, "paid" if paid else "unpaid", now if paid else None))
@@ -4920,6 +4957,34 @@ def settle_ledger(trip_id):
                        (trip_id, from_id, to_id, to_id, from_id))
         connection.commit()
         flash("已標記為還清。", "success")
+    except Exception:
+        connection.rollback(); flash("操作失敗，請再試一次。", "error")
+    finally:
+        cursor.close(); connection.close()
+    return back
+
+
+@member_bp.route("/trips/<int:trip_id>/ledger/settle-all", methods=["POST"])
+@login_required("member")
+def settle_all_ledger(trip_id):
+    """結餘的「全部已還」：行程建立者一次結清整趟行程；其他人一次結清跟自己有關的(自己欠別人、別人欠自己)。
+    跟單筆「已還」的權限一樣：只有還錢、收錢的人或建立者可以標記。"""
+    back = redirect(url_for("member.trip_detail", trip_id=trip_id) + "#budget")
+    connection = _connection_or_home()
+    if connection is None: return back
+    cursor = connection.cursor(dictionary=True)
+    try:
+        trip = _member_access(cursor, trip_id, session["user_id"])
+        if not trip:
+            flash("你沒有這個行程的記帳權限。", "error"); return back
+        mine_only = trip["member_role"] != "owner"
+        cursor.execute(f"""UPDATE expense_splits es JOIN expenses e ON e.expense_id = es.expense_id
+                           SET es.settlement_status='paid', es.paid_at=NOW()
+                           WHERE e.trip_id=%s AND es.settlement_status='unpaid'
+                           {'AND (es.user_id=%s OR e.payer_id=%s)' if mine_only else ''}""",
+                       (trip_id, session["user_id"], session["user_id"]) if mine_only else (trip_id,))
+        connection.commit()
+        flash("跟你有關的帳都已標記為還清。" if mine_only else "全部的帳都已標記為還清。", "success")
     except Exception:
         connection.rollback(); flash("操作失敗，請再試一次。", "error")
     finally:

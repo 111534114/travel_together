@@ -311,7 +311,7 @@ def handle_postback(line_sub, data):
         )
         expense_id = cursor.lastrowid
         now = datetime.now()
-        for member_id, share in ledger.split_equally(total, split_ids):
+        for member_id, share in ledger.split_equally(total, split_ids, trip["currency"]):
             paid = member_id == payer["user_id"]
             cursor.execute(
                 """INSERT INTO expense_splits (expense_id,user_id,split_amount,settlement_status,paid_at)

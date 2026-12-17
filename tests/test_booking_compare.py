@@ -273,21 +273,60 @@ class MergeSameOptionsTests(unittest.TestCase):
 
 
 class HotelOnlyTests(unittest.TestCase):
-    """只比住宿：伺服器自己挑最便宜和最近兩間。"""
-    HOTELS = {"H1": {"name": "便宜旅館", "price": Decimal("1500"), "latitude": 25.10, "longitude": 121.60},
-              "H2": {"name": "景點旁飯店", "price": Decimal("4000"), "latitude": 25.0330, "longitude": 121.5650},
-              "H3": {"name": "沒有座標", "price": Decimal("2000")}}
+    """只比住宿：伺服器依固定標準挑最便宜、離行程最近、評價最高三間。"""
+    HOTELS = {"H1": {"name": "便宜旅館", "price": Decimal("1500"), "rating": 3.8, "reviews": 300, "latitude": 25.10, "longitude": 121.60},
+              "H2": {"name": "景點旁飯店", "price": Decimal("4000"), "rating": 4.2, "reviews": 800, "latitude": 25.0330, "longitude": 121.5650},
+              "H3": {"name": "評論很少", "price": Decimal("2000"), "rating": 4.9, "reviews": 12},
+              "H4": {"name": "舒適飯店", "price": Decimal("3500"), "rating": 4.6, "reviews": 120, "star": 4,
+                     "latitude": 25.07, "longitude": 121.59}}
+    STOP = [(25.0340, 121.5645, "台北101")]
 
-    def test_picks_cheapest_and_nearest_to_last_stop(self):
-        options = bc.pick_hotel_options(self.HOTELS, [(25.0340, 121.5645, "台北101")])
-        self.assertEqual([(o["kind"], o["hotel_id"]) for o in options], [("cheapest", "H1"), ("nearest", "H2")])
-        self.assertIn("每日最後一個行程「台北101」", options[1]["reason"])
+    def picks(self, hotels=None, stops=STOP):
+        return {o["kind"]: o for o in bc.pick_hotel_options(hotels or self.HOTELS, stops)}
+
+    def test_three_kinds_in_fixed_order(self):
+        options = bc.pick_hotel_options(self.HOTELS, self.STOP)
+        self.assertEqual([(o["kind"], o["hotel_id"]) for o in options], [("cheapest", "H1"), ("nearest", "H2"), ("top_rated", "H4")])
+        self.assertIn("整趟住宿總價 NT$ 1,500", options[0]["reason"])
+        self.assertIn("每日最後一個行程「台北101」直線距離", options[1]["reason"])
+        self.assertIn("4.6（120 則評論）・4 星", options[2]["reason"])
+
+    def test_cheapest_compares_whole_stay_total(self):
+        # A 每晚便宜，但訂房網站給的總價(含稅費)比較貴；只要一間房時以總價為準
+        hotels = {"A": {"price": 1000, "total_price": 2600}, "B": {"price": 1100, "total_price": 2300}}
+        cheapest = self.picks(hotels, [])["cheapest"]
+        self.assertEqual(cheapest["hotel_id"], "B")
+        self.assertIn("NT$ 2,300", cheapest["reason"])
+        self.assertEqual(bc.pick_hotel_options(hotels, [], nights=2, rooms=2)[0]["hotel_id"], "A")  # 兩間房：每晚 × 晚數 × 間數
+
+    def test_comfort_ignores_ratings_with_too_few_reviews(self):
+        self.assertEqual(self.picks()["top_rated"]["hotel_id"], "H4")  # H3 評分 4.9 但只有 12 則評論
+
+    def test_comfort_uses_all_when_none_has_enough_reviews(self):
+        few = {key: dict(hotel, reviews=5) for key, hotel in self.HOTELS.items()}
+        best = self.picks(few)["top_rated"]
+        self.assertEqual(best["hotel_id"], "H3")
+        self.assertIn("評論都不到 50 則", best["reason"])
+
+    def test_comfort_tie_breaks_by_star_then_reviews(self):
+        hotels = {"A": {"price": 3000, "rating": 4.5, "reviews": 900, "star": 3},
+                  "B": {"price": 3000, "rating": 4.5, "reviews": 100, "star": 5}}
+        self.assertEqual(self.picks(hotels, [])["top_rated"]["hotel_id"], "B")
+
+    def test_cheapest_tie_breaks_by_rating(self):
+        hotels = {"A": {"price": 2000, "rating": 3.9}, "B": {"price": 2000, "rating": 4.4}}
+        self.assertEqual(self.picks(hotels, [])["cheapest"]["hotel_id"], "B")
 
     def test_several_nights_use_average_distance(self):
         stops = [(25.0340, 121.5645, "台北101"), (25.0335, 121.5655, "饒河夜市"), (25.11, 121.61, "很遠的地方")]
-        options = bc.pick_hotel_options(self.HOTELS, stops)
-        self.assertEqual(options[1]["hotel_id"], "H2")
-        self.assertIn("平均", options[1]["reason"])
+        nearest = self.picks(stops=stops)["nearest"]
+        self.assertEqual(nearest["hotel_id"], "H2")
+        self.assertIn("平均", nearest["reason"])
+
+    def test_without_stops_uses_hotel_center(self):
+        nearest = self.picks(stops=None)["nearest"]
+        self.assertIn("行程還沒排地點", nearest["reason"])
+        self.assertIn("不到 0.1 公里", nearest["reason"])  # 中心位置剛好是某一間住宿
 
     def test_night_stops_takes_last_located_item_each_day(self):
         class Cursor:
@@ -302,26 +341,21 @@ class HotelOnlyTests(unittest.TestCase):
         self.assertEqual(bc.night_stops(cursor, TRIP), [(2.0, 2.0, "晚上"), (3.0, 3.0, "第二天")])
         self.assertEqual(cursor.params, (48, date(2026, 12, 1), date(2026, 12, 3)))
 
-    def test_without_stops_uses_hotel_median(self):
-        hotels = dict(self.HOTELS, H4={"name": "市中心", "price": Decimal("3000"), "latitude": 25.05, "longitude": 121.57})
-        options = bc.pick_hotel_options(hotels)
-        self.assertEqual(options[1]["kind"], "nearest")
-        self.assertIn("市中心", options[1]["reason"])
-
     def test_only_scope_hotel(self):
         self.assertTrue(bc.hotel_only(["hotel"]))
         self.assertFalse(bc.hotel_only(["thsr", "hotel"]))
 
-    def test_compare_uses_server_picks_for_hotel_only(self):
+    def test_compare_uses_server_picks_and_summary_for_hotel_only(self):
         def fake_agent(system, prompt, tools, **kwargs):
             owner = tools[0].handler.__self__
             owner.hotels = dict(self.HOTELS)
-            return {"summary": "查好了", "options": [{"kind": "comfort", "hotel_id": "H3"}]}, []
+            return {"summary": "AI 推薦評論很少那間", "options": [{"kind": "balanced", "hotel_id": "H3"}]}, []
         with patch.object(bc, "run_agent", fake_agent):
-            result, _ = bc.compare(TRIP, "", "", 2, ["hotel"], stops=[(25.0340, 121.5645, "台北101")])
-        self.assertEqual([o["kind"] for o in result["options"]], ["cheapest", "nearest"])
-        self.assertEqual(result["options"][1]["label"], "📍 最近")
-
+            result, _ = bc.compare(TRIP, "", "", 2, ["hotel"], stops=self.STOP)
+        self.assertEqual([o["label"] for o in result["options"]], ["💰 最便宜", "📍 離行程最近", "⭐ 評價最高"])
+        self.assertNotIn("AI", result["summary"])          # 總結由伺服器寫，跟卡片一致
+        self.assertIn("⭐ 評價最高：舒適飯店", result["summary"])
+        self.assertEqual(len(result["rules"]), 3)
 
 
 if __name__ == "__main__":

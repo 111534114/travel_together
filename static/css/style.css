@@ -2780,14 +2780,31 @@ body {
 }
 
 .itinerary-drag-handle {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    color: var(--ocean-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 9px;
+    border: 1px dashed #8FC9C6;
+    border-radius: 999px;
+    background: #EEF8F7;
+    color: #0B7A75;
     cursor: grab;
-    font-size: 16px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
     user-select: none;
+    transition: background .15s, border-color .15s;
+}
+
+.itinerary-drag-handle span {
+    font-size: 15px;
+    line-height: 1;
+}
+
+.itinerary-drag-handle:hover {
+    background: #D9F0EE;
+    border-style: solid;
+    border-color: #0B7A75;
 }
 
 .itinerary-drag-handle:active {
@@ -4659,6 +4676,7 @@ body {
 #chat .chat-form { display: flex; gap: 10px; align-items: flex-end; }
 #chat .chat-form textarea { flex: 1; resize: vertical; }
 #chat .chat-error { margin: 0; color: #C0392B; font-size: 13px; }
+#chat .chat-error.is-ok { color: #0B7A75; }
 #chat .chat-side h4 { margin: 0 0 8px; font-size: 14px; }
 #chat .chat-side h4 + div { margin-bottom: 18px; }
 #chat .chat-status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -5505,6 +5523,13 @@ html { scroll-behavior: smooth; }
 .bc-option.kind-balanced { border-top: 4px solid #0f7c8c; }
 .bc-option.kind-comfort { border-top: 4px solid #b07a1a; }
 .bc-option.kind-nearest { border-top: 4px solid #3b6fd8; }
+.bc-option.kind-top_rated { border-top: 4px solid #b07a1a; }
+.bc-rules { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #f6fafb; font-size: .92rem; }
+.bc-rules summary { cursor: pointer; font-weight: 600; color: #0f7c8c; }
+.bc-rules dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 10px 0 6px; }
+.bc-rules dt { font-weight: 700; white-space: nowrap; }
+.bc-rules dd { margin: 0; color: #44525a; }
+.bc-rules p { margin: 0; color: #6b7a80; font-size: .85rem; }
 .bc-option h4 { margin: 0; font-size: 16px; }
 .bc-reason { margin: 4px 0 6px; color: #5E6B6D; font-size: 13px; }
 .bc-option ul { flex: 1; margin: 0; padding: 0; list-style: none; }
@@ -5805,6 +5830,9 @@ body.itinerary-saving { cursor: progress; }
 .ledger-settle { margin-bottom: 14px; padding: 14px 16px; background: #FFFBF2; border: 1px solid #F3DDB0; border-radius: 12px; }
 .ledger-settle[hidden] { display: none; }
 .ledger-settle h4 { margin: 0 0 8px; }
+.ledger-settle-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ledger-settle-head h4 { margin: 0; }
+.ledger-settle-head form { margin: 0; }
 .ledger-settle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px dashed #F0D9A8; }
 .ledger-settle-row:first-of-type { border-top: 0; }
 .ledger-settle-row.me { font-weight: 700; }
